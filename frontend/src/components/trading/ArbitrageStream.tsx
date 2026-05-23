@@ -7,11 +7,11 @@ import { Card } from '@/components/ui/Card';
 interface ArbitrageOpp {
   id: string;
   symbol: string;
-  buyExchange: string;
-  sellExchange: string;
-  spreadPercent: number;
-  profitAfterFees: number;
-  timestamp: string;
+  buy_exchange: string;
+  sell_exchange: string;
+  spread_percent: number;
+  profit_after_fees: number;
+  detected_at: string;
 }
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
@@ -204,19 +204,19 @@ export function ArbitrageStream() {
                     {opp.symbol}
                   </td>
                   <td className="py-3 px-4 text-gray-400">
-                    {opp.buyExchange}
+                    {opp.buy_exchange}
                   </td>
                   <td className="py-3 px-4 text-gray-400">
-                    {opp.sellExchange}
+                    {opp.sell_exchange}
                   </td>
                   <td className="py-3 px-4 text-right text-gray-300">
-                    {opp.spreadPercent.toFixed(3)}%
+                    {opp.spread_percent.toFixed(3)}%
                   </td>
                   <td className="py-3 px-4 text-right text-green-400 font-medium">
-                    ${opp.profitAfterFees.toFixed(2)}
+                    ${opp.profit_after_fees.toFixed(2)}
                   </td>
                   <td className="py-3 px-4 text-right text-gray-500 text-xs">
-                    {timeAgo(opp.timestamp)}
+                    {timeAgo(opp.detected_at)}
                   </td>
                 </tr>
               ))}

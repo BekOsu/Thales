@@ -83,9 +83,9 @@ func main() {
 	v1.Use(middleware.AuthMiddleware()) // Keycloak auth
 	v1.Use(middleware.RateLimitMiddleware())
 	{
-		// Trend Trading endpoints
-		v1.GET("/signals/:symbol", api.GetTrendSignal(trendClient, creditService))
+		// Trend Trading endpoints — static route must come before param route
 		v1.GET("/signals/history", api.GetSignalHistory(dbService))
+		v1.GET("/signals/:symbol", api.GetTrendSignal(trendClient, creditService))
 		v1.GET("/indicators/:symbol", api.GetIndicators(trendClient))
 
 		// Arbitrage endpoints

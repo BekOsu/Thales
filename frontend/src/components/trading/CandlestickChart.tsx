@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { createChart, CandlestickSeries } from 'lightweight-charts';
+import { createChart, ISeriesApi } from 'lightweight-charts';
 import { AlertTriangle, TrendingUp } from 'lucide-react';
 
 interface CandlestickChartProps {
@@ -32,7 +32,7 @@ const HEADERS = {
 export function CandlestickChart({ symbol }: CandlestickChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ReturnType<typeof createChart> | null>(null);
-  const seriesRef = useRef<CandlestickSeries | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

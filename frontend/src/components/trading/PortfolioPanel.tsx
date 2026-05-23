@@ -7,14 +7,14 @@ import { Card } from '@/components/ui/Card';
 interface Position {
   symbol: string;
   quantity: number;
-  avgPrice: number;
-  currentPrice: number;
-  unrealizedPL: number;
+  average_price: number;
+  current_price: number;
+  unrealized_pnl: number;
 }
 
 interface Portfolio {
-  cashBalance: number;
-  totalValue: number;
+  cash_balance: number;
+  total_value: number;
   positions: Position[];
 }
 
@@ -85,7 +85,7 @@ export function PortfolioPanel() {
     );
   }
 
-  const pnl = portfolio.totalValue - 10000;
+  const pnl = portfolio.total_value - 10000;
   const pnlPercent = (pnl / 10000) * 100;
 
   return (
@@ -100,14 +100,14 @@ export function PortfolioPanel() {
         <div>
           <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Cash Balance</p>
           <p className="text-2xl font-bold text-white tabular-nums">
-            ${portfolio.cashBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            ${portfolio.cash_balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}
           </p>
         </div>
 
         <div>
           <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Total Value</p>
           <p className="text-2xl font-bold text-white tabular-nums">
-            ${portfolio.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            ${portfolio.total_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
           </p>
         </div>
 
@@ -131,15 +131,15 @@ export function PortfolioPanel() {
                 <div className="min-w-0">
                   <p className="font-medium text-white text-sm font-mono">{pos.symbol}</p>
                   <p className="text-xs text-gray-500">
-                    {pos.quantity} @ ${pos.avgPrice.toFixed(2)}
+                    {pos.quantity} @ ${pos.average_price.toFixed(2)}
                   </p>
                 </div>
                 <div className="text-right ml-4">
                   <p className="text-xs text-gray-400">
-                    ${pos.currentPrice.toFixed(2)}
+                    ${pos.current_price.toFixed(2)}
                   </p>
-                  <p className={`text-xs font-medium ${pos.unrealizedPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {pos.unrealizedPL >= 0 ? '+' : ''}{pos.unrealizedPL.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                  <p className={`text-xs font-medium ${pos.unrealized_pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {pos.unrealized_pnl >= 0 ? '+' : ''}{pos.unrealized_pnl.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </p>
                 </div>
               </div>
