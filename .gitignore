@@ -1,0 +1,39 @@
+# Environment secrets
+.env
+env/
+
+# Go build artifacts
+*/vendor/
+*.test
+*.out
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Rust
+execution-engine/target/
+
+# Node / frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# ML model binaries (train on demand)
+trend-engine/models/*.pkl
+trend-engine/models/*.h5
+trend-engine/models/*.joblib
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store

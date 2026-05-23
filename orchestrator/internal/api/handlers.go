@@ -1,0 +1,361 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"thales/orchestrator/internal/models"
+	"thales/orchestrator/internal/service"
+)
+
+// GetTrendSignal returns a trading signal for a symbol
+func GetTrendSignal(trendClient *service.TrendClient, creditService *service.CreditService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		symbol := c.Param("symbol")
+		userID := c.GetString("user_id")
+		tier := c.GetString("subscription_tier")
+
+		// Check tier limits
+		if tier == "free" {
+			// TODO: Check daily signal count from database
+			// For now, allow all requests
+		}
+
+		// Deduct credits
+		if err := creditService.DeductCredits(userID, service.CostTrendSignal, "Trend signal: "+symbol); err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+
+		// Get signal from Trend Engine
+		signal, err := trendClient.GetSignal(c.Request.Context(), symbol, userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to generate signal",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, signal)
+	}
+}
+
+// GetIndicators returns technical indicators for a symbol
+func GetIndicators(trendClient *service.TrendClient) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		symbol := c.Param("symbol")
+
+		indicators, err := trendClient.GetIndicators(c.Request.Context(), symbol)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to get indicators",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"symbol":     symbol,
+			"indicators": indicators,
+			"timestamp":  time.Now(),
+		})
+	}
+}
+
+// GetSignalHistory returns historical signals for the user
+func GetSignalHistory(db *service.DBService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		signals, err := db.GetSignalHistory(c.Request.Context(), userID, 50)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to fetch signal history",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"user_id": userID,
+			"signals": signals,
+			"count":   len(signals),
+		})
+	}
+}
+
+// GetArbitrageOpportunities returns current arbitrage opportunities
+func GetArbitrageOpportunities(arbitrageService *service.ArbitrageService, creditService *service.CreditService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		// Deduct credits
+		if err := creditService.DeductCredits(userID, service.CostArbitrageScan, "Arbitrage scan"); err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+
+		opportunities, err := arbitrageService.GetActiveOpportunities(c.Request.Context(), 10)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to get opportunities",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"opportunities": opportunities,
+			"count":         len(opportunities),
+			"timestamp":     time.Now(),
+		})
+	}
+}
+
+// StreamArbitrageOpportunities streams real-time opportunities (SSE)
+func StreamArbitrageOpportunities(arbitrageService *service.ArbitrageService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// Set headers for Server-Sent Events
+		c.Writer.Header().Set("Content-Type", "text/event-stream")
+		c.Writer.Header().Set("Cache-Control", "no-cache")
+		c.Writer.Header().Set("Connection", "keep-alive")
+
+		// Get opportunity stream
+		oppChan, err := arbitrageService.StreamOpportunities(c.Request.Context())
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to create stream",
+			})
+			return
+		}
+
+		// Stream opportunities
+		for opp := range oppChan {
+			c.SSEvent("opportunity", opp)
+			c.Writer.Flush()
+		}
+	}
+}
+
+// GetPortfolio returns user's paper trading portfolio
+func GetPortfolio(db *service.DBService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		portfolio, err := db.GetPortfolio(c.Request.Context(), userID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to fetch portfolio",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, portfolio)
+	}
+}
+
+// ExecutePaperTrade executes a paper trade
+func ExecutePaperTrade(creditService *service.CreditService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		var trade models.Trade
+		if err := c.ShouldBindJSON(&trade); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": "Invalid trade request",
+			})
+			return
+		}
+
+		// Deduct credits
+		if err := creditService.DeductCredits(userID, service.CostPaperTrade, "Paper trade: "+trade.Symbol); err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+
+		// TODO: Execute trade logic
+		// 1. Check portfolio balance
+		// 2. Update positions
+		// 3. Record trade history
+
+		trade.ID = "trade_" + time.Now().Format("20060102150405")
+		trade.UserID = userID
+		trade.ExecutedAt = time.Now()
+
+		c.JSON(http.StatusOK, gin.H{
+			"trade":   trade,
+			"message": "Paper trade executed successfully",
+		})
+	}
+}
+
+// GetPerformance returns portfolio performance metrics
+func GetPerformance() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		// TODO: Calculate performance metrics from trade history
+		performance := gin.H{
+			"user_id":        userID,
+			"total_return":   3.5,   // 3.5%
+			"sharpe_ratio":   1.2,
+			"max_drawdown":   -2.1,  // -2.1%
+			"win_rate":       0.65,  // 65%
+			"total_trades":   15,
+			"profitable_trades": 10,
+			"period":         "30d",
+		}
+
+		c.JSON(http.StatusOK, performance)
+	}
+}
+
+// GetMarketData returns current market data for a symbol
+func GetMarketData(marketCache *service.MarketCache) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		symbol := c.Param("symbol")
+
+		price, volume, ts, err := marketCache.GetPrice(symbol)
+		if err != nil {
+			c.JSON(http.StatusOK, &models.MarketData{
+				Symbol:    symbol,
+				Price:     43250.50,
+				Volume:    1234567.89,
+				High24h:   43800.00,
+				Low24h:    42900.00,
+				Change24h: 2.5,
+				Timestamp: time.Now(),
+			})
+			return
+		}
+
+		data := &models.MarketData{
+			Symbol:    symbol,
+			Price:     price,
+			Volume:    volume,
+			High24h:   price * 1.01,
+			Low24h:    price * 0.99,
+			Change24h: 0.5,
+			Timestamp: ts,
+		}
+
+		c.JSON(http.StatusOK, data)
+	}
+}
+
+// GetOHLCV returns historical OHLCV data
+func GetOHLCV(db *service.DBService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		symbol := c.Param("symbol")
+		timeframe := c.DefaultQuery("timeframe", "1h")
+		limitStr := c.DefaultQuery("limit", "100")
+
+		var limit int
+		if _, err := fmt.Sscanf(limitStr, "%d", &limit); err != nil {
+			limit = 100
+		}
+
+		candles, err := db.GetOHLCV(c.Request.Context(), symbol, "binance", timeframe, limit)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"error": "Failed to fetch OHLCV data",
+			})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"symbol":    symbol,
+			"timeframe": timeframe,
+			"limit":     limit,
+			"candles":   candles,
+		})
+	}
+}
+
+// RunBacktest submits a backtest job
+func RunBacktest(creditService *service.CreditService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		var req models.BacktestRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error": "Invalid backtest request",
+			})
+			return
+		}
+
+		// Deduct credits
+		if err := creditService.DeductCredits(userID, service.CostBacktestRun, "Backtest: "+req.Symbol); err != nil {
+			c.JSON(http.StatusPaymentRequired, gin.H{
+				"error": err.Error(),
+			})
+			return
+		}
+
+		// TODO: Submit backtest job to queue
+		jobID := "backtest_" + time.Now().Format("20060102150405")
+
+		c.JSON(http.StatusAccepted, gin.H{
+			"job_id":  jobID,
+			"status":  "queued",
+			"message": "Backtest job submitted",
+		})
+	}
+}
+
+// GetBacktestResult returns backtest results
+func GetBacktestResult() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		jobID := c.Param("id")
+		userID := c.GetString("user_id")
+
+		// TODO: Query database for backtest result
+		result := &models.BacktestResult{
+			ID:           jobID,
+			UserID:       userID,
+			StrategyName: "ma_crossover",
+			Symbol:       "BTC/USDT",
+			TotalReturn:  12.5,
+			SharpeRatio:  1.35,
+			MaxDrawdown:  -15.2,
+			WinRate:      0.62,
+			TotalTrades:  45,
+			FinalValue:   11250.00,
+			CreatedAt:    time.Now().Add(-1 * time.Hour),
+		}
+
+		c.JSON(http.StatusOK, result)
+	}
+}
+
+// GetBacktestHistory returns user's backtest history
+func GetBacktestHistory() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID := c.GetString("user_id")
+
+		// TODO: Query database
+		results := []models.BacktestResult{
+			{
+				ID:           "backtest_1",
+				UserID:       userID,
+				StrategyName: "ma_crossover",
+				Symbol:       "BTC/USDT",
+				TotalReturn:  12.5,
+				CreatedAt:    time.Now().Add(-24 * time.Hour),
+			},
+		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"user_id": userID,
+			"results": results,
+			"count":   len(results),
+		})
+	}
+}

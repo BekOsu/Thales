@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package trend;
+
+// Trend Engine service for ML-powered price predictions
+service TrendEngine {
+  // Get price prediction for a single symbol
+  rpc GetPrediction(PredictionRequest) returns (PredictionResponse);
+  
+  // Get trading signal for a symbol
+  rpc GetSignal(SignalRequest) returns (SignalResponse);
+  
+  // Get multiple predictions in batch
+  rpc GetBatchPredictions(BatchPredictionRequest) returns (BatchPredictionResponse);
+  
+  // Get model performance metrics
+  rpc GetModelMetrics(MetricsRequest) returns (MetricsResponse);
+  
+  // Trigger model retraining
+  rpc TrainModel(TrainingRequest) returns (TrainingResponse);
+}
+
+// Request for single prediction
+message PredictionRequest {
+  string symbol = 1;          // Trading pair (e.g., "BTC/USDT")
+  string exchange = 2;        // Exchange name (e.g., "binance")
+  string timeframe = 3;       // Timeframe (e.g., "1h", "4h", "1d")
+  int32 horizon = 4;          // Prediction horizon (1, 6, 24 periods)
+  string model_type = 5;      // Model to use ("lstm", "xgboost", "lightgbm", "ensemble")
+}
+
+// Response with prediction
+message PredictionResponse {
+  string symbol = 1;
+  double predicted_price = 2;
+  double current_price = 3;
+  double price_change_pct = 4;
+  double confidence = 5;
+  string direction = 6;       // "UP", "DOWN", "NEUTRAL"
+  int64 timestamp = 7;
+  string model_used = 8;
+  map<string, double> model_predictions = 9;  // Individual model predictions
+}
+
+// Request for trading signal
+message SignalRequest {
+  string symbol = 1;
+  string exchange = 2;
+  string timeframe = 3;
+}
+
+// Response with trading signal
+message SignalResponse {
+  string symbol = 1;
+  string signal = 2;          // "STRONG_BUY", "BUY", "HOLD", "SELL", "STRONG_SELL"
+  double confidence = 3;
+  double expected_return = 4;
+  string reason = 5;          // Explanation of signal
+  int64 timestamp = 6;
+  TechnicalIndicators indicators = 7;
+}
+
+// Technical indicators
+message TechnicalIndicators {
+  double rsi = 1;
+  double macd = 2;
+  double macd_signal = 3;
+  double bb_position = 4;
+  double atr = 5;
+  double adx = 6;
+}
+
+// Batch prediction request
+message BatchPredictionRequest {
+  repeated PredictionRequest requests = 1;
+}
+
+// Batch prediction response
+message BatchPredictionResponse {
+  repeated PredictionResponse predictions = 1;
+}
+
+// Model metrics request
+message MetricsRequest {
+  string symbol = 1;
+  string model_type = 2;
+}
+
+// Model metrics response
+message MetricsResponse {
+  string model_type = 1;
+  double rmse = 2;
+  double mae = 3;
+  double r2_score = 4;
+  double directional_accuracy = 5;
+  int64 last_trained = 6;
+  int32 training_samples = 7;
+}
+
+// Training request
+message TrainingRequest {
+  string symbol = 1;
+  string exchange = 2;
+  string model_type = 3;
+  bool force_retrain = 4;
+}
+
+// Training response
+message TrainingResponse {
+  bool success = 1;
+  string message = 2;
+  MetricsResponse metrics = 3;
+  int64 training_duration_seconds = 4;
+}

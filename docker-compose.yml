@@ -1,0 +1,244 @@
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    container_name: thales-db
+    environment:
+      POSTGRES_USER: thales
+      POSTGRES_PASSWORD: thales
+      POSTGRES_DB: thales
+    ports:
+      - "5433:5432"
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+      - ./shared/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thales -d thales"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: thales-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  questdb:
+    image: questdb/questdb:latest
+    container_name: thales-questdb
+    ports:
+      - "9000:9000"   # HTTP API + Web UI
+      - "9009:9009"   # InfluxDB line protocol (ILP)
+      - "8812:8812"   # Postgres wire protocol
+    volumes:
+      - questdb_data:/root/.questdb
+    environment:
+      - QDB_CAIRO_COMMIT_LAG=1000
+      - QDB_LINE_TCP_MAINTENANCE_JOB_INTERVAL=100
+    restart: unless-stopped
+
+  orchestrator:
+    build:
+      context: ./orchestrator
+      dockerfile: Dockerfile
+    container_name: thales-orchestrator
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - GIN_MODE=debug
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - REDIS_URL=redis://redis:6379/0
+      - TREND_ENGINE_GRPC_URL=trend-engine:50051
+      - CREDIT_SERVICE_URL=${CREDIT_SERVICE_URL:-}
+      - BACKTESTING_ENGINE_URL=${BACKTESTING_ENGINE_URL:-http://backtesting-engine:8082}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      trend-engine:
+        condition: service_started
+    restart: unless-stopped
+
+  trend-engine:
+    build:
+      context: ./trend-engine
+      dockerfile: Dockerfile
+    container_name: thales-trend-engine
+    ports:
+      - "8001:8001"
+      - "50051:50051"
+    environment:
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - ./trend-engine/models:/app/models
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  arbitrage-scanner:
+    build:
+      context: ./arbitrage-scanner
+      dockerfile: Dockerfile
+    container_name: thales-arbitrage-scanner
+    ports:
+      - "8081:8084"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - SERVER_PORT=8084
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  market-data:
+    build:
+      context: ./market-data
+      dockerfile: Dockerfile
+    container_name: thales-market-data
+    ports:
+      - "8003:8003"
+    environment:
+      - PORT=8003
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - REDIS_URL=redis://redis:6379/0
+      - QUESTDB_URL=http://questdb:9000
+      - QUESTDB_ENABLED=${QUESTDB_ENABLED:-true}
+      - QUESTDB_HOST=questdb
+      - QUESTDB_PORT=9009
+      - CAPITAL_ENABLED=${CAPITAL_ENABLED:-false}
+      - CAPITAL_CST=${CAPITAL_CST:-}
+      - CAPITAL_SECURITY_TOKEN=${CAPITAL_SECURITY_TOKEN:-}
+      - CAPITAL_SYMBOLS=${CAPITAL_SYMBOLS:-BITCOIN,US500,EURUSD,GOLD}
+      - ALPHA_ENABLED=${ALPHA_ENABLED:-true}
+      - ALPHA_VANTAGE_API_KEY=${ALPHA_VANTAGE_API_KEY:-}
+      - ALPHA_SYMBOLS=${ALPHA_SYMBOLS:-AAPL,TSLA,MSFT,GOOGL}
+      - ALPHA_RATE_LIMIT=${ALPHA_RATE_LIMIT:-5}
+      - BINANCE_ENABLED=${BINANCE_ENABLED:-true}
+      - BINANCE_SYMBOLS=${BINANCE_SYMBOLS:-BTCUSDT,ETHUSDT,BNBUSDT,SOLUSDT}
+      - ALPACA_ENABLED=${ALPACA_ENABLED:-false}
+      - ALPACA_API_KEY=${ALPACA_API_KEY:-}
+      - ALPACA_API_SECRET=${ALPACA_API_SECRET:-}
+      - ALPACA_SYMBOLS=${ALPACA_SYMBOLS:-AAPL,TSLA,MSFT,GOOGL,AMZN,NVDA}
+      - TWELVE_DATA_ENABLED=${TWELVE_DATA_ENABLED:-false}
+      - TWELVE_DATA_API_KEY=${TWELVE_DATA_API_KEY:-}
+      - TWELVE_DATA_SYMBOLS=${TWELVE_DATA_SYMBOLS:-AAPL,TSLA,MSFT,GOOGL}
+      - FINNHUB_ENABLED=${FINNHUB_ENABLED:-false}
+      - FINNHUB_API_KEY=${FINNHUB_API_KEY:-}
+      - FINNHUB_SYMBOLS=${FINNHUB_SYMBOLS:-AAPL,TSLA,MSFT,GOOGL}
+      - FINNHUB_RATE_LIMIT=${FINNHUB_RATE_LIMIT:-60}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ai-agents:
+    build:
+      context: ./ai-agents
+      dockerfile: Dockerfile
+    container_name: thales-ai-agents
+    ports:
+      - "8025:8025"
+    environment:
+      - AGENT_REDIS_URL=redis://redis:6379/0
+      - AGENT_POSTGRES_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - AGENT_ANTHROPIC_API_KEY=${AGENT_ANTHROPIC_API_KEY:-}
+      - AGENT_OPENAI_API_KEY=${AGENT_OPENAI_API_KEY:-}
+      - AGENT_GOOGLE_API_KEY=${AGENT_GOOGLE_API_KEY:-}
+      - AGENT_EXCHANGE_ID=${AGENT_EXCHANGE_ID:-bybit}
+      - AGENT_EXCHANGE_API_KEY=${AGENT_EXCHANGE_API_KEY:-}
+      - AGENT_EXCHANGE_SECRET=${AGENT_EXCHANGE_SECRET:-}
+      - AGENT_EXCHANGE_SANDBOX=${AGENT_EXCHANGE_SANDBOX:-true}
+      - AGENT_STARTING_CAPITAL=${AGENT_STARTING_CAPITAL:-500.0}
+      - AGENT_SYMBOLS=${AGENT_SYMBOLS:-["BTC/USDT","ETH/USDT","SOL/USDT"]}
+      - AGENT_SCAN_INTERVAL_SECONDS=${AGENT_SCAN_INTERVAL_SECONDS:-300}
+      - AGENT_MAX_RISK_PER_TRADE=${AGENT_MAX_RISK_PER_TRADE:-0.01}
+      - AGENT_MAX_DAILY_LOSS=${AGENT_MAX_DAILY_LOSS:-0.03}
+      - AGENT_MAX_TOTAL_DRAWDOWN=${AGENT_MAX_TOTAL_DRAWDOWN:-0.10}
+      - AGENT_MIN_CONFIDENCE=${AGENT_MIN_CONFIDENCE:-0.70}
+      - AGENT_HITL_ENABLED=${AGENT_HITL_ENABLED:-true}
+      - AGENT_HITL_WEBHOOK_URL=${AGENT_HITL_WEBHOOK_URL:-}
+      - AGENT_LLM_DAILY_BUDGET_USD=${AGENT_LLM_DAILY_BUDGET_USD:-50.0}
+      - AGENT_ENABLE_TRACE_LOGGING=${AGENT_ENABLE_TRACE_LOGGING:-false}
+      - AGENT_LANGSMITH_API_KEY=${AGENT_LANGSMITH_API_KEY:-}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  execution-engine:
+    build:
+      context: ./execution-engine
+      dockerfile: Dockerfile
+    container_name: thales-execution-engine
+    ports:
+      - "8090:8090"
+    environment:
+      - PORT=8090
+      - EXCHANGE_ID=${EXEC_EXCHANGE_ID:-bybit}
+      - EXCHANGE_API_KEY=${EXEC_EXCHANGE_API_KEY:-}
+      - EXCHANGE_API_SECRET=${EXEC_EXCHANGE_API_SECRET:-}
+      - EXCHANGE_SANDBOX=${EXCHANGE_SANDBOX:-true}
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backtesting-engine:
+    build:
+      context: ./backtesting-engine
+      dockerfile: Dockerfile
+    container_name: thales-backtesting-engine
+    ports:
+      - "8082:8082"
+    environment:
+      - PORT=8082
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: thales-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_ORCHESTRATOR_URL=http://localhost:8000
+    depends_on:
+      - orchestrator
+    restart: unless-stopped
+
+volumes:
+  timescaledb_data:
+  questdb_data:
+
+networks:
+  default:
+    name: thales-network
