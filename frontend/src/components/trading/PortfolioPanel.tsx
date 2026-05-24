@@ -11,7 +11,6 @@ interface Position {
   current_price: number;
   unrealized_pnl: number;
 }
-
 interface Portfolio {
   cash_balance: number;
   total_value: number;
@@ -19,12 +18,7 @@ interface Portfolio {
 }
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
-
-const HEADERS = {
-  'Content-Type': 'application/json',
-  'X-User-ID': 'demo-user',
-  'X-Subscription-Tier': 'starter',
-};
+const HEADERS = { 'Content-Type': 'application/json', 'X-User-ID': 'demo-user', 'X-Subscription-Tier': 'starter' };
 
 export function PortfolioPanel() {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
@@ -35,13 +29,8 @@ export function PortfolioPanel() {
     try {
       setError(null);
       const res = await fetch(`${API}/api/v1/trading/portfolio`, { headers: HEADERS });
-
-      if (!res.ok) {
-        throw new Error(`Failed to fetch portfolio: ${res.statusText}`);
-      }
-
-      const data: Portfolio = await res.json();
-      setPortfolio(data);
+      if (!res.ok) throw new Error(`Failed to fetch portfolio: ${res.statusText}`);
+      setPortfolio(await res.json());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load portfolio');
     } finally {
@@ -57,14 +46,13 @@ export function PortfolioPanel() {
 
   if (error) {
     return (
-      <Card className="p-6">
+      <Card className="p-6 h-full">
         <div className="flex items-center gap-2 mb-5">
-          <Wallet className="w-4 h-4 text-orange-400" />
-          <h2 className="font-semibold text-white text-sm uppercase tracking-wide">Portfolio</h2>
+          <Wallet className="h-4 w-4 text-brand-green" />
+          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">Portfolio</h2>
         </div>
-        <div className="flex items-center gap-2 text-red-400 text-sm bg-red-950/30 px-3 py-3 rounded-lg">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          {error}
+        <div className="flex items-center gap-2 text-destructive text-sm bg-destructive/10 px-3 py-3 rounded-lg">
+          <AlertTriangle className="h-4 w-4 shrink-0" />{error}
         </div>
       </Card>
     );
@@ -72,14 +60,14 @@ export function PortfolioPanel() {
 
   if (loading || !portfolio) {
     return (
-      <Card className="p-6">
+      <Card className="p-6 h-full">
         <div className="flex items-center gap-2 mb-5">
-          <Wallet className="w-4 h-4 text-orange-400" />
-          <h2 className="font-semibold text-white text-sm uppercase tracking-wide">Portfolio</h2>
+          <Wallet className="h-4 w-4 text-brand-green" />
+          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">Portfolio</h2>
         </div>
         <div className="py-12 text-center">
-          <RefreshCw className="w-10 h-10 mx-auto mb-3 text-gray-700 animate-spin" />
-          <p className="text-sm text-gray-600">Loading portfolio...</p>
+          <RefreshCw className="h-8 w-8 mx-auto mb-3 text-muted-foreground/30 animate-spin" />
+          <p className="text-sm text-muted-foreground">Loading portfolio…</p>
         </div>
       </Card>
     );
@@ -89,56 +77,47 @@ export function PortfolioPanel() {
   const pnlPercent = (pnl / 10000) * 100;
 
   return (
-    <Card className="p-6">
+    <Card className="p-6 h-full">
       <div className="flex items-center gap-2 mb-5">
-        <Wallet className="w-4 h-4 text-orange-400" />
-        <h2 className="font-semibold text-white text-sm uppercase tracking-wide">Portfolio</h2>
-        <span className="text-xs text-gray-600 ml-auto">30s refresh</span>
+        <Wallet className="h-4 w-4 text-brand-green" />
+        <h2 className="text-sm font-semibold text-foreground uppercase tracking-wide">Portfolio</h2>
+        <span className="text-xs text-muted-foreground ml-auto">30s refresh</span>
       </div>
 
       <div className="space-y-4 mb-6">
+        {[
+          { label: 'Cash Balance', value: `$${portfolio.cash_balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}`, color: 'text-foreground' },
+          { label: 'Total Value',  value: `$${portfolio.total_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}`,  color: 'text-foreground' },
+        ].map(({ label, value, color }) => (
+          <div key={label}>
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1">{label}</p>
+            <p className={`text-2xl font-bold tabular-nums ${color}`}>{value}</p>
+          </div>
+        ))}
         <div>
-          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Cash Balance</p>
-          <p className="text-2xl font-bold text-white tabular-nums">
-            ${portfolio.cash_balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-          </p>
-        </div>
-
-        <div>
-          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Total Value</p>
-          <p className="text-2xl font-bold text-white tabular-nums">
-            ${portfolio.total_value.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-          </p>
-        </div>
-
-        <div>
-          <p className="text-xs text-gray-500 uppercase tracking-wide mb-1">Unrealized P&L</p>
-          <p className={`text-2xl font-bold tabular-nums ${pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1">Unrealized P&amp;L</p>
+          <p className={`text-2xl font-bold tabular-nums ${pnl >= 0 ? 'text-trade-up' : 'text-trade-down'}`}>
             {pnl >= 0 ? '+' : ''}{pnl.toLocaleString(undefined, { maximumFractionDigits: 2 })}
           </p>
-          <p className={`text-xs mt-1 ${pnl >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+          <p className={`text-xs mt-0.5 ${pnl >= 0 ? 'text-trade-up' : 'text-trade-down'}`}>
             {pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%
           </p>
         </div>
       </div>
 
       {portfolio.positions.length > 0 && (
-        <div className="pt-4 border-t border-gray-800">
-          <p className="text-xs text-gray-500 uppercase tracking-wide mb-3 font-medium">Open Positions</p>
+        <div className="pt-4 border-t border-border">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">Open Positions</p>
           <div className="space-y-2">
             {portfolio.positions.map((pos) => (
-              <div key={pos.symbol} className="flex items-center justify-between p-2 bg-gray-800/30 rounded">
+              <div key={pos.symbol} className="flex items-center justify-between p-3 bg-muted/60 rounded-xl">
                 <div className="min-w-0">
-                  <p className="font-medium text-white text-sm font-mono">{pos.symbol}</p>
-                  <p className="text-xs text-gray-500">
-                    {pos.quantity} @ ${pos.average_price.toFixed(2)}
-                  </p>
+                  <p className="font-semibold text-foreground text-sm font-mono">{pos.symbol}</p>
+                  <p className="text-xs text-muted-foreground">{pos.quantity} @ ${pos.average_price.toFixed(2)}</p>
                 </div>
                 <div className="text-right ml-4">
-                  <p className="text-xs text-gray-400">
-                    ${pos.current_price.toFixed(2)}
-                  </p>
-                  <p className={`text-xs font-medium ${pos.unrealized_pnl >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  <p className="text-xs text-foreground font-medium">${pos.current_price.toFixed(2)}</p>
+                  <p className={`text-xs font-semibold ${pos.unrealized_pnl >= 0 ? 'text-trade-up' : 'text-trade-down'}`}>
                     {pos.unrealized_pnl >= 0 ? '+' : ''}{pos.unrealized_pnl.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </p>
                 </div>

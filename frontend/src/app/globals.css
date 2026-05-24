@@ -1,1 +1,83 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'Fira Code', monospace;
+
+  /* Semantic surface colors */
+  --color-background: hsl(0 0% 100%);
+  --color-foreground: hsl(222 20% 10%);
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(222 20% 10%);
+  --color-border: hsl(220 13% 92%);
+  --color-input: hsl(220 13% 92%);
+
+  /* Text hierarchy */
+  --color-muted: hsl(220 14% 96%);
+  --color-muted-foreground: hsl(220 9% 46%);
+  --color-accent: hsl(220 14% 96%);
+  --color-accent-foreground: hsl(222 20% 12%);
+
+  /* States */
+  --color-destructive: hsl(0 84.2% 60.2%);
+  --color-destructive-foreground: hsl(0 0% 100%);
+  --color-primary: hsl(222 20% 12%);
+  --color-primary-foreground: hsl(0 0% 100%);
+  --color-secondary: hsl(220 14% 96%);
+  --color-secondary-foreground: hsl(222 20% 12%);
+
+  /* Brand palette — matches GradifyHub exactly */
+  --color-brand-green: hsl(158 64% 40%);
+  --color-brand-green-foreground: hsl(0 0% 100%);
+  --color-brand-blue: hsl(217 91% 60%);
+  --color-brand-blue-foreground: hsl(0 0% 100%);
+
+  /* Trading specific */
+  --color-trade-up: hsl(142 71% 45%);
+  --color-trade-down: hsl(0 84% 60%);
+
+  /* Border radius */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+
+  /* Shadows */
+  --shadow-hairline: 0 0 0 1px hsl(220 13% 92%);
+  --shadow-lift: 0 1px 2px rgba(17,24,39,0.04), 0 4px 12px rgba(17,24,39,0.04);
+  --shadow-glow: 0 0 0 3px hsl(158 64% 40% / 0.15), 0 4px 20px hsl(158 64% 40% / 0.12);
+
+  /* Animations */
+  --animate-fade-up: fade-up 0.55s ease-out both;
+  --animate-fade-in: fade-in 0.4s ease-out both;
+  --animate-shimmer: shimmer 2.5s linear infinite;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes shimmer {
+  from { background-position: -200% center; }
+  to   { background-position:  200% center; }
+}
+
+*, *::before, *::after {
+  border-color: hsl(220 13% 92%);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: hsl(0 0% 100%);
+  color: hsl(222 20% 10%);
+}

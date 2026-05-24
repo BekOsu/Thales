@@ -1,17 +1,20 @@
-import type { Metadata } from 'next'
-import './globals.css'
+import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
+import './globals.css';
+
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
 export const metadata: Metadata = {
   title: 'Thales — Trading Intelligence',
   description: 'AI-powered market analysis and arbitrage detection',
-}
+};
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-gray-950 text-gray-100 antialiased min-h-screen">
+      <body className={`${inter.variable} font-sans bg-background text-foreground antialiased min-h-screen`}>
         {children}
       </body>
     </html>
-  )
+  );
 }

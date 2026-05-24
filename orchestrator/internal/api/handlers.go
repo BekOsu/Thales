@@ -2,7 +2,9 @@ package api
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -123,6 +125,11 @@ func StreamArbitrageOpportunities(arbitrageService *service.ArbitrageService) gi
 		c.Writer.Header().Set("Content-Type", "text/event-stream")
 		c.Writer.Header().Set("Cache-Control", "no-cache")
 		c.Writer.Header().Set("Connection", "keep-alive")
+
+		// Flush headers immediately so the browser's fetch() resolves before any events arrive
+		c.Writer.WriteHeader(http.StatusOK)
+		fmt.Fprintf(c.Writer, ": connected\n\n")
+		c.Writer.Flush()
 
 		// Get opportunity stream
 		oppChan, err := arbitrageService.StreamOpportunities(c.Request.Context())
@@ -357,5 +364,23 @@ func GetBacktestHistory() gin.HandlerFunc {
 			"results": results,
 			"count":   len(results),
 		})
+	}
+}
+
+// GetAgentStatus proxies to the AI agents service — avoids CORS from browser
+func GetAgentStatus() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		agentsURL := os.Getenv("AI_AGENTS_URL")
+		if agentsURL == "" {
+			agentsURL = "http://ai-agents:8025"
+		}
+		resp, err := http.Get(agentsURL + "/status")
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "AI agents service unavailable: " + err.Error()})
+			return
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		c.Data(resp.StatusCode, "application/json", body)
 	}
 }

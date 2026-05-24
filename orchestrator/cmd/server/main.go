@@ -105,6 +105,9 @@ func main() {
 		v1.POST("/backtest", api.RunBacktest(creditService))
 		v1.GET("/backtest/:id", api.GetBacktestResult())
 		v1.GET("/backtest/history", api.GetBacktestHistory())
+
+		// AI agents proxy
+		v1.GET("/agents/status", api.GetAgentStatus())
 	}
 
 	// Start server
