@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { createChart, ISeriesApi } from 'lightweight-charts';
+import { createChart, ISeriesApi, UTCTimestamp } from 'lightweight-charts';
 import { AlertTriangle, TrendingUp } from 'lucide-react';
 
 interface CandlestickChartProps {
@@ -88,7 +88,7 @@ export function CandlestickChart({ symbol }: CandlestickChartProps) {
 
         // Map OHLCV data to lightweight-charts format
         const chartData = data.candles.map((candle) => ({
-          time: Math.floor(new Date(candle.timestamp).getTime() / 1000),
+          time: Math.floor(new Date(candle.timestamp).getTime() / 1000) as UTCTimestamp,
           open: candle.open,
           high: candle.high,
           low: candle.low,

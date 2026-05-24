@@ -5,7 +5,11 @@ import { Activity, TrendingUp, Zap, AlertTriangle, RefreshCw } from 'lucide-reac
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { CandlestickChart } from '@/components/trading/CandlestickChart';
+import dynamic from 'next/dynamic';
+const CandlestickChart = dynamic(
+  () => import('@/components/trading/CandlestickChart').then(m => m.CandlestickChart),
+  { ssr: false, loading: () => <div className="w-full h-96 bg-gray-900 rounded-xl animate-pulse" /> }
+);
 import { PortfolioPanel } from '@/components/trading/PortfolioPanel';
 import { ArbitrageStream } from '@/components/trading/ArbitrageStream';
 
