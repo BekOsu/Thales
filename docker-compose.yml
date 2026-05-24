@@ -54,7 +54,7 @@ services:
     environment:
       - PORT=8000
       - GIN_MODE=debug
-      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - REDIS_URL=redis://redis:6379/0
       - TREND_ENGINE_GRPC_URL=trend-engine:50051
       - CREDIT_SERVICE_URL=${CREDIT_SERVICE_URL:-}
@@ -77,7 +77,7 @@ services:
       - "8001:8001"
       - "50051:50051"
     environment:
-      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - REDIS_URL=redis://redis:6379/0
     volumes:
       - ./trend-engine/models:/app/models
@@ -97,7 +97,7 @@ services:
       - "8081:8084"
     environment:
       - REDIS_URL=redis://redis:6379/0
-      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - SERVER_PORT=8084
     depends_on:
       timescaledb:
@@ -115,7 +115,7 @@ services:
       - "8003:8003"
     environment:
       - PORT=8003
-      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - REDIS_URL=redis://redis:6379/0
       - QUESTDB_URL=http://questdb:9000
       - QUESTDB_ENABLED=${QUESTDB_ENABLED:-true}
@@ -158,7 +158,7 @@ services:
       - "8025:8025"
     environment:
       - AGENT_REDIS_URL=redis://redis:6379/0
-      - AGENT_POSTGRES_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - AGENT_POSTGRES_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - AGENT_ANTHROPIC_API_KEY=${AGENT_ANTHROPIC_API_KEY:-}
       - AGENT_OPENAI_API_KEY=${AGENT_OPENAI_API_KEY:-}
       - AGENT_GOOGLE_API_KEY=${AGENT_GOOGLE_API_KEY:-}
@@ -213,7 +213,7 @@ services:
       - "8082:8082"
     environment:
       - PORT=8082
-      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       timescaledb:
