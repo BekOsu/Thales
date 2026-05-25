@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -48,11 +49,13 @@ func NewRedisClient(redisURL string) (*RedisClient, error) {
 
 // SubscribeToPrices subscribes to price updates from market data service
 func (r *RedisClient) SubscribeToPrices(exchanges []string, symbols []string, priceHandler func(*models.PriceData)) error {
-	// Build channel patterns
+	// Build channel patterns — normalize symbol to match market-data publish format
+	// market-data publishes as "BTCUSDT"; config may use "BTC/USDT"
 	var channels []string
 	for _, exchange := range exchanges {
 		for _, symbol := range symbols {
-			channel := fmt.Sprintf("prices:%s:%s", exchange, symbol)
+			normalizedSymbol := strings.ReplaceAll(symbol, "/", "")
+			channel := fmt.Sprintf("prices:%s:%s", exchange, normalizedSymbol)
 			channels = append(channels, channel)
 		}
 	}

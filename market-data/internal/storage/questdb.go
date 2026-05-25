@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"strings"
-	"time"
 
 	"github.com/sirupsen/logrus"
 	"thales/market-data/internal/models"

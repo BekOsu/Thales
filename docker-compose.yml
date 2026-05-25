@@ -93,7 +93,7 @@ services:
       dockerfile: Dockerfile
     container_name: thales-arbitrage-scanner
     ports:
-      - "8081:8084"
+      - "8086:8084"
     environment:
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable

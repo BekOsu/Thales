@@ -38,25 +38,53 @@ type BinanceTradeMessage struct {
 	TradeTime int64  `json:"T"` // Trade time
 }
 
+// flexStr accepts both JSON strings ("77306.79") and raw numbers (77306.79).
+// Binance changed their ticker stream to send prices as numbers in combined streams.
+type flexStr string
+
+func (f *flexStr) UnmarshalJSON(b []byte) error {
+	if len(b) == 0 || string(b) == "null" {
+		*f = ""
+		return nil
+	}
+	if b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*f = flexStr(s)
+		return nil
+	}
+	*f = flexStr(b)
+	return nil
+}
+
 // BinanceTickerMessage represents 24hr ticker message
 type BinanceTickerMessage struct {
-	EventType       string `json:"e"` // "24hrTicker"
-	EventTime       int64  `json:"E"`
-	Symbol          string `json:"s"`
-	PriceChange     string `json:"p"`
-	ChangePercent   string `json:"P"`
-	WeightedAvgPrice string `json:"w"`
-	LastPrice       string `json:"c"`
-	LastQuantity    string `json:"Q"`
-	BidPrice        string `json:"b"`
-	BidQuantity     string `json:"B"`
-	AskPrice        string `json:"a"`
-	AskQuantity     string `json:"A"`
-	Open            string `json:"o"`
-	High            string `json:"h"`
-	Low             string `json:"l"`
-	Volume          string `json:"v"`
-	QuoteVolume     string `json:"q"`
+	EventType        string  `json:"e"` // "24hrTicker"
+	EventTime        int64   `json:"E"`
+	Symbol           string  `json:"s"`
+	PriceChange      flexStr `json:"p"`
+	ChangePercent    flexStr `json:"P"`
+	WeightedAvgPrice flexStr `json:"w"`
+	LastPrice        flexStr `json:"c"`
+	LastQuantity     flexStr `json:"Q"`
+	BidPrice         flexStr `json:"b"`
+	BidQuantity      flexStr `json:"B"`
+	AskPrice         flexStr `json:"a"`
+	AskQuantity      flexStr `json:"A"`
+	Open             flexStr `json:"o"`
+	High             flexStr `json:"h"`
+	Low              flexStr `json:"l"`
+	Volume           flexStr `json:"v"`
+	QuoteVolume      flexStr `json:"q"`
+	// Explicit tags for uppercase Binance fields prevent Go's case-insensitive
+	// JSON decoder from clobbering lowercase fields (e.g. "C" → "c" = LastPrice).
+	OpenTime    int64 `json:"O"` // stats window open time — keeps "O" away from Open
+	CloseTime   int64 `json:"C"` // stats window close time — keeps "C" away from LastPrice
+	FirstTrade  int64 `json:"F"` // first trade ID
+	LastTrade   int64 `json:"L"` // last trade ID — keeps "L" away from Low
+	NumTrades   int64 `json:"n"` // total number of trades
 }
 
 // NewBinanceCollector creates a new Binance WebSocket collector
@@ -241,10 +269,10 @@ func (b *BinanceCollector) processTickerMessage(message []byte) {
 		return
 	}
 
-	price := parseFloat(ticker.LastPrice)
-	bid := parseFloat(ticker.BidPrice)
-	ask := parseFloat(ticker.AskPrice)
-	volume := parseFloat(ticker.Volume)
+	price := parseFloat(string(ticker.LastPrice))
+	bid := parseFloat(string(ticker.BidPrice))
+	ask := parseFloat(string(ticker.AskPrice))
+	volume := parseFloat(string(ticker.Volume))
 
 	tick := &models.TickData{
 		Symbol:    ticker.Symbol,

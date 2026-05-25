@@ -169,10 +169,13 @@ func (m *Manager) aggregateData() {
 
 // processTick processes a single tick
 func (m *Manager) processTick(tick *models.TickData) {
-	// 1. Update Redis cache (latest price)
+	// 1. Update Redis cache (latest price) + publish to pub/sub for arbitrage scanner
 	if m.cache != nil {
 		if err := m.cache.SetPrice(tick); err != nil {
 			m.logger.WithError(err).Error("Failed to cache price")
+		}
+		if err := m.cache.PublishPrice(tick); err != nil {
+			m.logger.WithError(err).Debug("Failed to publish price to pub/sub")
 		}
 	}
 

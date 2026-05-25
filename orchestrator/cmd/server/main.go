@@ -112,11 +112,11 @@ func main() {
 		// AI agents proxy
 		v1.GET("/agents/status", api.GetAgentStatus())
 
-		// Paper trading graduation proxy
+		// Paper trading graduation proxy — static route before param route
+		v1.GET("/graduation/leaderboard", api.ProxyPaperTrading())
 		v1.GET("/graduation/:user_id", api.ProxyPaperTrading())
 		v1.POST("/graduation/:user_id/evaluate", api.ProxyPaperTrading())
 		v1.GET("/graduation/:user_id/badges", api.ProxyPaperTrading())
-		v1.GET("/graduation/leaderboard", api.ProxyPaperTrading())
 	}
 
 	// Start server

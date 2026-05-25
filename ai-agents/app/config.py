@@ -71,7 +71,7 @@ class Settings(BaseSettings):
     QA_VALIDATOR_MODEL: str = "claude-sonnet-4-6"
     QA_VALIDATOR_PROVIDER: str = "anthropic"     # Contradiction detection, logic checks
 
-    SESSION_REVIEWER_MODEL: str = "gemini-2.5-pro-preview-06-05"
+    SESSION_REVIEWER_MODEL: str = "gemini-2.5-flash"
     SESSION_REVIEWER_PROVIDER: str = "google"    # Native Google Search for real-time data
 
     REFLECTION_MODEL: str = "claude-opus-4-6"

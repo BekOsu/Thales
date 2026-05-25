@@ -32,7 +32,7 @@ EXPOSE 50051 8085
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD python -c "import grpc; channel = grpc.insecure_channel('localhost:50051'); channel.unary_unary('/grpc.health.v1.Health/Check')(b'')" || exit 1
+  CMD curl -f http://localhost:8085/metrics || exit 1
 
 # Run the service
 CMD ["python", "-m", "src.main"]
