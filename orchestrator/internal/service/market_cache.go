@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -45,11 +46,14 @@ func (m *MarketCache) GetPrice(symbol string) (price float64, volume float64, ts
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	// Normalize: BTC-USDT → BTCUSDT, btcusdt → BTCUSDT
+	normalized := strings.ToUpper(strings.ReplaceAll(symbol, "-", ""))
+
 	exchanges := []string{"binance", "finnhub", "alphavantage"}
 	var data *RedisMarketData
 
 	for _, exchange := range exchanges {
-		key := fmt.Sprintf("price:%s:%s", exchange, symbol)
+		key := fmt.Sprintf("price:%s:%s", exchange, normalized)
 		val, err := m.redisClient.Get(ctx, key).Result()
 
 		if err == redis.Nil {
