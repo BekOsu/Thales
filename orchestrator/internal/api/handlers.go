@@ -275,85 +275,67 @@ func GetOHLCV(db *service.DBService) gin.HandlerFunc {
 	}
 }
 
-// RunBacktest submits a backtest job
-func RunBacktest(creditService *service.CreditService) gin.HandlerFunc {
+// ProxyBacktest proxies backtest requests to the backtesting-engine service
+func ProxyBacktest() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		userID := c.GetString("user_id")
+		backtestingURL := os.Getenv("BACKTESTING_ENGINE_URL")
+		if backtestingURL == "" {
+			backtestingURL = "http://backtesting-engine:8082"
+		}
 
-		var req models.BacktestRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": "Invalid backtest request",
-			})
+		path := c.Request.URL.Path
+		// Map orchestrator routes to backtesting-engine routes:
+		// POST  /api/v1/trading/backtest        → POST  /backtest
+		// GET   /api/v1/trading/backtest/history → GET   /backtests
+		// GET   /api/v1/trading/backtest/:id    → GET   /backtest/{id}
+		var targetPath string
+		switch {
+		case path == "/api/v1/trading/backtest" || path == "/api/v1/trading/backtest/":
+			targetPath = "/backtest"
+		case path == "/api/v1/trading/backtest/history":
+			targetPath = "/backtests"
+		default:
+			// /api/v1/trading/backtest/:id → /backtest/:id
+			id := c.Param("id")
+			targetPath = "/backtest/" + id
+		}
+
+		// Add query string if present
+		if c.Request.URL.RawQuery != "" {
+			targetPath += "?" + c.Request.URL.RawQuery
+		}
+
+		url := backtestingURL + targetPath
+		method := c.Request.Method
+
+		var req *http.Request
+		var err error
+		if method == http.MethodPost || method == http.MethodPut {
+			req, err = http.NewRequest(method, url, c.Request.Body)
+		} else {
+			req, err = http.NewRequest(method, url, nil)
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to proxy request"})
 			return
 		}
 
-		// Deduct credits
-		if err := creditService.DeductCredits(userID, service.CostBacktestRun, "Backtest: "+req.Symbol); err != nil {
-			c.JSON(http.StatusPaymentRequired, gin.H{
-				"error": err.Error(),
-			})
+		req.Header = c.Request.Header
+		client := &http.Client{Timeout: 60 * time.Second}
+		resp, err := client.Do(req)
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Backtesting service unavailable: " + err.Error()})
 			return
 		}
+		defer resp.Body.Close()
 
-		// TODO: Submit backtest job to queue
-		jobID := "backtest_" + time.Now().Format("20060102150405")
-
-		c.JSON(http.StatusAccepted, gin.H{
-			"job_id":  jobID,
-			"status":  "queued",
-			"message": "Backtest job submitted",
-		})
-	}
-}
-
-// GetBacktestResult returns backtest results
-func GetBacktestResult() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		jobID := c.Param("id")
-		userID := c.GetString("user_id")
-
-		// TODO: Query database for backtest result
-		result := &models.BacktestResult{
-			ID:           jobID,
-			UserID:       userID,
-			StrategyName: "ma_crossover",
-			Symbol:       "BTC/USDT",
-			TotalReturn:  12.5,
-			SharpeRatio:  1.35,
-			MaxDrawdown:  -15.2,
-			WinRate:      0.62,
-			TotalTrades:  45,
-			FinalValue:   11250.00,
-			CreatedAt:    time.Now().Add(-1 * time.Hour),
+		body, _ := io.ReadAll(resp.Body)
+		for k, vv := range resp.Header {
+			for _, v := range vv {
+				c.Header(k, v)
+			}
 		}
-
-		c.JSON(http.StatusOK, result)
-	}
-}
-
-// GetBacktestHistory returns user's backtest history
-func GetBacktestHistory() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		userID := c.GetString("user_id")
-
-		// TODO: Query database
-		results := []models.BacktestResult{
-			{
-				ID:           "backtest_1",
-				UserID:       userID,
-				StrategyName: "ma_crossover",
-				Symbol:       "BTC/USDT",
-				TotalReturn:  12.5,
-				CreatedAt:    time.Now().Add(-24 * time.Hour),
-			},
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"user_id": userID,
-			"results": results,
-			"count":   len(results),
-		})
+		c.Data(resp.StatusCode, "application/json", body)
 	}
 }
 

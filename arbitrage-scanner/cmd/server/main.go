@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -200,6 +202,7 @@ func main() {
 
 	if config.EnableFundingRate && fundingRateScanner != nil {
 		go processFundingRateOpportunities(ctx, fundingRateScanner, redisClient)
+		go pollBinanceFundingRates(ctx, fundingRateScanner)
 	}
 
 	// Start opportunity expiration cleanup (every 30 seconds)
@@ -454,4 +457,124 @@ func processFundingRateOpportunities(
 			}).Info("Funding rate opportunity processed")
 		}
 	}
+}
+
+// pollBinanceFundingRates fetches funding rates and prices from Binance every 30s
+func pollBinanceFundingRates(ctx context.Context, s *scanner.FundingRateScanner) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	symbols := []string{"BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT"}
+
+	do := func() {
+		client := &http.Client{Timeout: 10 * time.Second}
+
+		// Fetch funding rates from Binance Futures
+		resp, err := client.Get("https://fapi.binance.com/fapi/v1/premiumIndex")
+		if err != nil {
+			logger.WithError(err).Warn("Failed to fetch Binance funding rates")
+			return
+		}
+		defer resp.Body.Close()
+
+		var fundingData []struct {
+			Symbol          string `json:"symbol"`
+			LastFundingRate string `json:"lastFundingRate"`
+			NextFundingTime int64  `json:"nextFundingTime"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&fundingData); err != nil {
+			logger.WithError(err).Warn("Failed to decode funding rate response")
+			return
+		}
+
+		for _, fd := range fundingData {
+			if !containsSymbol(symbols, fd.Symbol) {
+				continue
+			}
+			rate, _ := strconv.ParseFloat(fd.LastFundingRate, 64)
+			nextTime := time.Unix(fd.NextFundingTime/1000, 0)
+			s.UpdateFundingRate(&models.FundingRateData{
+				Exchange:        "binance",
+				Symbol:          fd.Symbol,
+				FundingRate:     rate,
+				NextFundingTime: nextTime,
+				Timestamp:       time.Now(),
+			})
+		}
+
+		// Fetch perp book tickers
+		perpResp, err := client.Get("https://fapi.binance.com/fapi/v1/ticker/bookTicker")
+		if err == nil {
+			defer perpResp.Body.Close()
+			var tickers []struct {
+				Symbol   string `json:"symbol"`
+				BidPrice string `json:"bidPrice"`
+				AskPrice string `json:"askPrice"`
+			}
+			if json.NewDecoder(perpResp.Body).Decode(&tickers) == nil {
+				for _, t := range tickers {
+					if !containsSymbol(symbols, t.Symbol) {
+						continue
+					}
+					bid, _ := strconv.ParseFloat(t.BidPrice, 64)
+					ask, _ := strconv.ParseFloat(t.AskPrice, 64)
+					s.UpdatePerpPrice(&models.PriceData{
+						Exchange:  "binance",
+						Symbol:    t.Symbol,
+						Bid:       bid,
+						Ask:       ask,
+						MidPrice:  (bid + ask) / 2,
+						Timestamp: time.Now(),
+					})
+				}
+			}
+		}
+
+		// Fetch spot book tickers
+		spotResp, err := client.Get("https://api.binance.com/api/v3/ticker/bookTicker")
+		if err == nil {
+			defer spotResp.Body.Close()
+			var tickers []struct {
+				Symbol   string `json:"symbol"`
+				BidPrice string `json:"bidPrice"`
+				AskPrice string `json:"askPrice"`
+			}
+			if json.NewDecoder(spotResp.Body).Decode(&tickers) == nil {
+				for _, t := range tickers {
+					if !containsSymbol(symbols, t.Symbol) {
+						continue
+					}
+					bid, _ := strconv.ParseFloat(t.BidPrice, 64)
+					ask, _ := strconv.ParseFloat(t.AskPrice, 64)
+					s.UpdateSpotPrice(&models.PriceData{
+						Exchange:  "binance",
+						Symbol:    t.Symbol,
+						Bid:       bid,
+						Ask:       ask,
+						MidPrice:  (bid + ask) / 2,
+						Timestamp: time.Now(),
+					})
+				}
+			}
+		}
+	}
+
+	do() // run immediately on start
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			do()
+		}
+	}
+}
+
+func containsSymbol(symbols []string, s string) bool {
+	for _, sym := range symbols {
+		if sym == s {
+			return true
+		}
+	}
+	return false
 }
