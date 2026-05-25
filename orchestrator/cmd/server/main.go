@@ -101,10 +101,13 @@ func main() {
 		v1.GET("/market/:symbol", api.GetMarketData(marketCache))
 		v1.GET("/market/:symbol/ohlcv", api.GetOHLCV(dbService))
 
-		// Backtesting endpoints
+		// Backtesting endpoints — static route must come before param route
 		v1.POST("/backtest", api.RunBacktest(creditService))
-		v1.GET("/backtest/:id", api.GetBacktestResult())
 		v1.GET("/backtest/history", api.GetBacktestHistory())
+		v1.GET("/backtest/:id", api.GetBacktestResult())
+
+		// Current user identity (Kong-injected headers)
+		v1.GET("/me", api.GetMe())
 
 		// AI agents proxy
 		v1.GET("/agents/status", api.GetAgentStatus())

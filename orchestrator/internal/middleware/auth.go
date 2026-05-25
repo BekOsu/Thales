@@ -2,56 +2,44 @@ package middleware
 
 import (
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-// AuthMiddleware validates the user authentication (Keycloak integration)
+// AuthMiddleware reads Kong-injected identity headers and populates request context.
+// Kong's post-function plugin always sets X-User-ID, X-Subscription-Tier, and
+// X-Credits-Balance — either from the validated Keycloak JWT or from the
+// anonymous consumer defaults (demo-user / starter / 500).
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Check for X-User-ID header (passed from API Gateway after Keycloak validation)
 		userID := c.GetHeader("X-User-ID")
 		if userID == "" {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Missing X-User-ID header",
-			})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing identity headers — is Kong running?"})
 			c.Abort()
 			return
 		}
 
-		// Check for API key (optional, for programmatic access)
-		apiKey := c.GetHeader("X-API-Key")
+		tier := c.GetHeader("X-Subscription-Tier")
+		if tier == "" {
+			tier = "starter"
+		}
 
-		// Validate API key if provided
-		if apiKey != "" {
-			if !validateAPIKey(apiKey, userID) {
-				c.JSON(http.StatusUnauthorized, gin.H{
-					"error": "Invalid API key",
-				})
-				c.Abort()
-				return
+		credits := 500
+		if raw := c.GetHeader("X-Credits-Balance"); raw != "" {
+			if v, err := strconv.Atoi(raw); err == nil {
+				credits = v
 			}
 		}
 
-		// Store user ID in context for handlers
-		c.Set("user_id", userID)
+		// Keycloak sub is always a UUID; "demo-user" signals the anonymous consumer.
+		isAuthenticated := userID != "demo-user"
 
-		// Check subscription tier
-		tier := c.GetHeader("X-Subscription-Tier")
-		if tier == "" {
-			tier = "free" // Default to free tier
-		}
+		c.Set("user_id", userID)
 		c.Set("subscription_tier", tier)
+		c.Set("credits_balance", credits)
+		c.Set("is_authenticated", isAuthenticated)
 
 		c.Next()
 	}
-}
-
-// validateAPIKey validates the API key against the database
-// TODO: Implement actual validation logic
-func validateAPIKey(apiKey, userID string) bool {
-	// In production, query database to validate API key
-	// For now, accept any non-empty API key
-	return strings.HasPrefix(apiKey, "sk-")
 }
