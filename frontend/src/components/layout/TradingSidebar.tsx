@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useSession, signIn, signOut } from 'next-auth/react';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
 import {
   TrendingUp,
   BarChart2,
@@ -13,6 +15,9 @@ import {
   Menu,
   X,
   Circle,
+  LogIn,
+  LogOut,
+  User,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -28,6 +33,8 @@ const nav = [
 export function TradingSidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(true);
+  const { data: session } = useSession();
+  const currentUser = useCurrentUser();
 
   function isActive(href: string) {
     if (href === '/trading') return pathname === '/trading';
@@ -91,9 +98,43 @@ export function TradingSidebar() {
         </div>
       </nav>
 
-      {/* Status footer */}
-      <div className="border-t border-border p-3">
-        <div className={cn('flex items-center gap-2 px-3 py-2 min-w-0 overflow-hidden transition-opacity duration-300', !open && 'opacity-0 pointer-events-none')}>
+      {/* Auth footer */}
+      <div className="border-t border-border p-3 space-y-1">
+        {session?.user ? (
+          <div className={cn('flex items-center gap-2 px-3 py-2 min-w-0', !open && 'justify-center')}>
+            <User className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div className={cn('flex-1 min-w-0 transition-all duration-300', !open && 'hidden w-0')}>
+              <p className="text-xs font-medium text-foreground truncate">
+                {session.user.name ?? session.user.email}
+              </p>
+              {currentUser && (
+                <p className="text-[10px] text-muted-foreground">
+                  {currentUser.credits_balance} cr · {currentUser.subscription_tier}
+                </p>
+              )}
+            </div>
+            <button
+              onClick={() => signOut()}
+              title="Sign out"
+              className={cn('text-muted-foreground hover:text-foreground transition-colors shrink-0', open ? '' : 'hidden')}
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => signIn('keycloak')}
+            title="Sign in"
+            className={cn(
+              'flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-muted-foreground hover:bg-muted hover:text-foreground transition-colors',
+              !open && 'justify-center'
+            )}
+          >
+            <LogIn className="h-4 w-4 shrink-0" />
+            <span className={cn('transition-all duration-300', !open && 'hidden w-0')}>Sign In</span>
+          </button>
+        )}
+        <div className={cn('flex items-center gap-2 px-3 py-1 min-w-0 overflow-hidden transition-opacity duration-300', !open && 'opacity-0 pointer-events-none')}>
           <Circle className="h-2 w-2 fill-current text-trade-up shrink-0" />
           <span className="text-xs text-muted-foreground truncate">All services online</span>
         </div>

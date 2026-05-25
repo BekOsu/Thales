@@ -26,7 +26,7 @@ from langgraph.types import interrupt, Command
 from loguru import logger
 
 from app.config import settings
-from app.services.llm_router import llm_router
+from app.services.llm_client import llm_client as llm_router
 from app.services.market_data import MarketDataService
 from app.services.risk_engine import risk_engine
 from app.services.sanitizer import sanitize_market_data

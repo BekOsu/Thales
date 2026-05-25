@@ -51,13 +51,14 @@ var (
 )
 
 type Config struct {
-	ServerPort       string
-	RedisURL         string
-	DatabaseURL      string
+	ServerPort          string
+	RedisURL            string
+	DatabaseURL         string
 	EnableCrossExchange bool
-	EnableTriangular bool
-	Exchanges        []string
-	Symbols          []string
+	EnableTriangular    bool
+	EnableFundingRate   bool
+	Exchanges           []string
+	Symbols             []string
 }
 
 func loadConfig() *Config {
@@ -65,13 +66,14 @@ func loadConfig() *Config {
 	_ = godotenv.Load()
 
 	return &Config{
-		ServerPort:       getEnv("SERVER_PORT", "8084"),
-		RedisURL:         getEnv("REDIS_URL", "redis://localhost:6379/0"),
-		DatabaseURL:      getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/unifyai?sslmode=disable"),
+		ServerPort:          getEnv("SERVER_PORT", "8084"),
+		RedisURL:            getEnv("REDIS_URL", "redis://localhost:6379/0"),
+		DatabaseURL:         getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/unifyai?sslmode=disable"),
 		EnableCrossExchange: getEnv("ENABLE_CROSS_EXCHANGE", "true") == "true",
-		EnableTriangular: getEnv("ENABLE_TRIANGULAR", "true") == "true",
-		Exchanges:        strings.Split(getEnv("EXCHANGES", "binance,coinbase,kraken"), ","),
-		Symbols:          strings.Split(getEnv("SYMBOLS", "BTC/USDT,ETH/USDT,BNB/USDT"), ","),
+		EnableTriangular:    getEnv("ENABLE_TRIANGULAR", "true") == "true",
+		EnableFundingRate:   getEnvBool("ENABLE_FUNDING_RATE", false),
+		Exchanges:           strings.Split(getEnv("EXCHANGES", "binance,coinbase,kraken"), ","),
+		Symbols:             strings.Split(getEnv("SYMBOLS", "BTC/USDT,ETH/USDT,BNB/USDT"), ","),
 	}
 }
 
@@ -80,6 +82,14 @@ func getEnv(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+func getEnvBool(key string, defaultValue bool) bool {
+	value := os.Getenv(key)
+	if value == "" {
+		return defaultValue
+	}
+	return value == "true" || value == "1"
 }
 
 func main() {
@@ -119,6 +129,7 @@ func main() {
 	// Initialize scanners
 	var crossExchangeScanner *scanner.CrossExchangeScanner
 	var triangularScanners []*scanner.TriangularScanner
+	var fundingRateScanner *scanner.FundingRateScanner
 
 	if config.EnableCrossExchange {
 		crossExchangeScanner = scanner.NewCrossExchangeScanner()
@@ -137,6 +148,15 @@ func main() {
 			}
 			triangularScanners = append(triangularScanners, triangularScanner)
 			logger.WithField("exchange", exchange).Info("Triangular scanner started")
+		}
+	}
+
+	if config.EnableFundingRate {
+		fundingRateScanner = scanner.NewFundingRateScanner([]string{"binance", "bybit", "okx", "kraken"})
+		if err := fundingRateScanner.Start(); err != nil {
+			logger.WithError(err).Warn("Failed to start funding rate scanner")
+		} else {
+			logger.Info("Funding rate scanner started")
 		}
 	}
 
@@ -176,6 +196,10 @@ func main() {
 		for _, ts := range triangularScanners {
 			go processTriangularOpportunities(ctx, ts, redisClient, dbStorage)
 		}
+	}
+
+	if config.EnableFundingRate && fundingRateScanner != nil {
+		go processFundingRateOpportunities(ctx, fundingRateScanner, redisClient)
 	}
 
 	// Start opportunity expiration cleanup (every 30 seconds)
@@ -309,6 +333,10 @@ func main() {
 		}
 	}
 
+	if config.EnableFundingRate && fundingRateScanner != nil {
+		fundingRateScanner.Stop()
+	}
+
 	// Cancel context
 	cancel()
 
@@ -339,9 +367,10 @@ func processCrossExchangeOpportunities(
 				logger.WithError(err).Error("Failed to save cross-exchange opportunity to database")
 			}
 
-			// Publish to Redis for real-time streaming
-			if err := redis.PublishOpportunity(opp); err != nil {
-				logger.WithError(err).Error("Failed to publish cross-exchange opportunity to Redis")
+			// Append to Redis Stream for real-time SSE broadcasting and replay
+			opp.Type = "cross_exchange"
+			if err := redis.AddToStream(opp); err != nil {
+				logger.WithError(err).Error("Failed to add cross-exchange opportunity to stream")
 			}
 
 			// Cache the opportunity
@@ -379,9 +408,9 @@ func processTriangularOpportunities(
 			// Record metric
 			opportunitiesDetected.WithLabelValues("triangular").Inc()
 
-			// Publish to Redis for real-time streaming
-			if err := redis.PublishTriangularOpportunity(opp); err != nil {
-				logger.WithError(err).Error("Failed to publish triangular opportunity to Redis")
+			opp.Type = "triangular"
+			if err := redis.AddToStream(opp); err != nil {
+				logger.WithError(err).Error("Failed to add triangular opportunity to stream")
 			}
 
 			logger.WithFields(logrus.Fields{
@@ -390,6 +419,39 @@ func processTriangularOpportunities(
 				"path":     opp.Path,
 				"profit":   fmt.Sprintf("%.2f%%", opp.ProfitAfterFees),
 			}).Info("Triangular opportunity processed")
+		}
+	}
+}
+
+// processFundingRateOpportunities processes opportunities from the funding rate scanner
+func processFundingRateOpportunities(
+	ctx context.Context,
+	s *scanner.FundingRateScanner,
+	redis *cache.RedisClient,
+) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case opp := <-s.GetOpportunities():
+			if opp == nil {
+				continue
+			}
+
+			opportunitiesDetected.WithLabelValues("funding_rate").Inc()
+
+			opp.Type = "funding_rate"
+			if err := redis.AddToStream(opp); err != nil {
+				logger.WithError(err).Error("Failed to add funding rate opportunity to stream")
+			}
+
+			logger.WithFields(logrus.Fields{
+				"id":                opp.ID,
+				"exchange":          opp.Exchange,
+				"symbol":            opp.Symbol,
+				"strategy":          opp.Strategy,
+				"annualized_profit": fmt.Sprintf("%.2f%%", opp.AnnualizedProfit*100),
+			}).Info("Funding rate opportunity processed")
 		}
 	}
 }

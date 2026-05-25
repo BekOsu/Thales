@@ -94,19 +94,15 @@ func GetArbitrageOpportunities(arbitrageService *service.ArbitrageService, credi
 	return func(c *gin.Context) {
 		userID := c.GetString("user_id")
 
-		// Deduct credits
 		if err := creditService.DeductCredits(userID, service.CostArbitrageScan, "Arbitrage scan"); err != nil {
-			c.JSON(http.StatusPaymentRequired, gin.H{
-				"error": err.Error(),
-			})
+			c.JSON(http.StatusPaymentRequired, gin.H{"error": err.Error()})
 			return
 		}
 
+		// Returns []json.RawMessage — all three opportunity types serialize correctly
 		opportunities, err := arbitrageService.GetActiveOpportunities(c.Request.Context(), 10)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to get opportunities",
-			})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get opportunities"})
 			return
 		}
 
@@ -121,28 +117,22 @@ func GetArbitrageOpportunities(arbitrageService *service.ArbitrageService, credi
 // StreamArbitrageOpportunities streams real-time opportunities (SSE)
 func StreamArbitrageOpportunities(arbitrageService *service.ArbitrageService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Set headers for Server-Sent Events
 		c.Writer.Header().Set("Content-Type", "text/event-stream")
 		c.Writer.Header().Set("Cache-Control", "no-cache")
 		c.Writer.Header().Set("Connection", "keep-alive")
-
-		// Flush headers immediately so the browser's fetch() resolves before any events arrive
 		c.Writer.WriteHeader(http.StatusOK)
 		fmt.Fprintf(c.Writer, ": connected\n\n")
 		c.Writer.Flush()
 
-		// Get opportunity stream
-		oppChan, err := arbitrageService.StreamOpportunities(c.Request.Context())
+		// Each connection gets its own goroutine with its own lastID — pure broadcast fanout
+		rawChan, err := arbitrageService.StreamOpportunities(c.Request.Context())
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to create stream",
-			})
 			return
 		}
 
-		// Stream opportunities
-		for opp := range oppChan {
-			c.SSEvent("opportunity", opp)
+		for rawMsg := range rawChan {
+			// Write raw JSON directly — no re-serialization of a typed struct needed
+			fmt.Fprintf(c.Writer, "event: opportunity\ndata: %s\n\n", rawMsg)
 			c.Writer.Flush()
 		}
 	}
@@ -363,6 +353,19 @@ func GetBacktestHistory() gin.HandlerFunc {
 			"user_id": userID,
 			"results": results,
 			"count":   len(results),
+		})
+	}
+}
+
+// GetMe returns the authenticated user's identity as seen by the orchestrator.
+// Values come from Kong-injected headers (validated JWT or anonymous defaults).
+func GetMe() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"user_id":          c.GetString("user_id"),
+			"subscription_tier": c.GetString("subscription_tier"),
+			"credits_balance":  c.GetInt("credits_balance"),
+			"is_authenticated": c.GetBool("is_authenticated"),
 		})
 	}
 }

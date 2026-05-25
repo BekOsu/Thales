@@ -17,10 +17,12 @@ class Settings(BaseSettings):
     PORT: int = 8025
     LOG_LEVEL: str = "INFO"
 
-    # ── LLM API Keys ─────────────────────────────────────
-    ANTHROPIC_API_KEY: Optional[str] = None      # Claude Opus + Sonnet
-    OPENAI_API_KEY: Optional[str] = None         # GPT-5.2 specialists
-    GOOGLE_API_KEY: Optional[str] = None         # Gemini 3.1 Pro session reviewer
+    # ── LLM Routing (LiteLLM Proxy) ──────────────────────────
+    LLM_ROUTER_URL: str = "http://localhost:8080"  # LiteLLM Proxy service
+    LITELLM_MASTER_KEY: str = "sk-litellm-dev"    # Must match LITELLM_MASTER_KEY in llm-router
+    ANTHROPIC_API_KEY: Optional[str] = None      # Not used — LiteLLM handles it
+    OPENAI_API_KEY: Optional[str] = None         # Not used — LiteLLM handles it
+    GOOGLE_API_KEY: Optional[str] = None         # Not used — LiteLLM handles it
 
     # ── Exchange (Bybit - prop firm compatible, global access) ──
     EXCHANGE_ID: str = "bybit"

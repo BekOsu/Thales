@@ -86,46 +86,24 @@ func (r *RedisClient) SubscribeToPrices(exchanges []string, symbols []string, pr
 	return nil
 }
 
-// PublishOpportunity publishes an arbitrage opportunity
-func (r *RedisClient) PublishOpportunity(opp *models.ArbitrageOpportunity) error {
-	channel := "arbitrage:opportunities"
-
-	data, err := json.Marshal(opp)
+// AddToStream appends an arbitrage opportunity payload to the persistent Redis Stream.
+// All three opportunity types (cross-exchange, triangular, funding-rate) go to a single
+// stream keyed "arbitrage:stream". MAXLEN ~ 1000 trims with approximate precision (faster
+// than exact trim) so the stream never grows unboundedly.
+func (r *RedisClient) AddToStream(payload interface{}) error {
+	data, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("failed to marshal opportunity: %w", err)
+		return fmt.Errorf("failed to marshal stream payload: %w", err)
 	}
 
-	if err := r.client.Publish(r.ctx, channel, data).Err(); err != nil {
-		return fmt.Errorf("failed to publish opportunity: %w", err)
+	if err := r.client.XAdd(r.ctx, &redis.XAddArgs{
+		Stream: "arbitrage:stream",
+		MaxLen: 1000,
+		Approx: true,
+		Values: map[string]interface{}{"data": string(data)},
+	}).Err(); err != nil {
+		return fmt.Errorf("failed to add to stream: %w", err)
 	}
-
-	r.logger.WithFields(logrus.Fields{
-		"id":     opp.ID,
-		"symbol": opp.Symbol,
-		"profit": fmt.Sprintf("%.2f%%", opp.ProfitAfterFees),
-	}).Debug("Opportunity published to Redis")
-
-	return nil
-}
-
-// PublishTriangularOpportunity publishes a triangular arbitrage opportunity
-func (r *RedisClient) PublishTriangularOpportunity(opp *models.TriangularOpportunity) error {
-	channel := "arbitrage:triangular"
-
-	data, err := json.Marshal(opp)
-	if err != nil {
-		return fmt.Errorf("failed to marshal triangular opportunity: %w", err)
-	}
-
-	if err := r.client.Publish(r.ctx, channel, data).Err(); err != nil {
-		return fmt.Errorf("failed to publish triangular opportunity: %w", err)
-	}
-
-	r.logger.WithFields(logrus.Fields{
-		"id":     opp.ID,
-		"path":   opp.Path,
-		"profit": fmt.Sprintf("%.2f%%", opp.ProfitAfterFees),
-	}).Debug("Triangular opportunity published to Redis")
 
 	return nil
 }

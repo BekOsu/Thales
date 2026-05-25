@@ -49,8 +49,6 @@ services:
       context: ./orchestrator
       dockerfile: Dockerfile
     container_name: thales-orchestrator
-    ports:
-      - "8000:8000"
     environment:
       - PORT=8000
       - GIN_MODE=debug
@@ -159,6 +157,8 @@ services:
     environment:
       - AGENT_REDIS_URL=redis://redis:6379/0
       - AGENT_POSTGRES_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
+      - AGENT_LLM_ROUTER_URL=${AGENT_LLM_ROUTER_URL:-http://host.docker.internal:8080}
+      - AGENT_LITELLM_MASTER_KEY=${AGENT_LITELLM_MASTER_KEY:-sk-litellm-dev}
       - AGENT_ANTHROPIC_API_KEY=${AGENT_ANTHROPIC_API_KEY:-}
       - AGENT_OPENAI_API_KEY=${AGENT_OPENAI_API_KEY:-}
       - AGENT_GOOGLE_API_KEY=${AGENT_GOOGLE_API_KEY:-}
@@ -231,6 +231,11 @@ services:
       - "3000:3000"
     environment:
       - NEXT_PUBLIC_ORCHESTRATOR_URL=http://localhost:8000
+      - AUTH_SECRET=${AUTH_SECRET:-change-me-generate-with-openssl-rand-base64-32}
+      - AUTH_KEYCLOAK_ID=${AUTH_KEYCLOAK_ID:-thales}
+      - AUTH_KEYCLOAK_SECRET=${AUTH_KEYCLOAK_SECRET:-thales-client-secret}
+      - AUTH_KEYCLOAK_ISSUER=${AUTH_KEYCLOAK_ISSUER:-http://localhost:8100/realms/apps}
+      - AUTH_TRUST_HOST=true
     depends_on:
       - orchestrator
     restart: unless-stopped

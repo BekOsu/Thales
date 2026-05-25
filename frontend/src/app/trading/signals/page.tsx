@@ -2,12 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Activity, RefreshCw, TrendingUp } from 'lucide-react';
+import { useApiHeaders } from '@/hooks/useApiHeaders';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
-const HEADERS = { 'Content-Type': 'application/json', 'X-User-ID': 'demo-user', 'X-Subscription-Tier': 'starter' };
 
 interface Signal {
   symbol: string;
@@ -43,23 +43,24 @@ export default function SignalsPage() {
   const [signal, setSignal] = useState<Signal | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const headers = useApiHeaders();
 
   const fetchHistory = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/api/v1/trading/signals/history`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/signals/history`, { headers });
       if (res.ok) {
         const data = await res.json();
         setHistory(Array.isArray(data) ? data : (data.signals ?? []));
       }
     } catch {}
-  }, []);
+  }, [headers]);
 
   useEffect(() => { fetchHistory(); }, [fetchHistory]);
 
   const fetchSignal = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/api/v1/trading/signals/${symbol}`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/signals/${symbol}`, { headers });
       if (res.ok) {
         setSignal(await res.json());
         fetchHistory();

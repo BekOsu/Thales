@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Bot, RefreshCw, Shield, Zap, Activity, TrendingUp, TrendingDown } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { useApiHeaders } from '@/hooks/useApiHeaders';
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
-const HEADERS = { 'Content-Type': 'application/json', 'X-User-ID': 'demo-user', 'X-Subscription-Tier': 'starter' };
 
 interface AgentsStatus {
   portfolio: {
@@ -41,11 +41,12 @@ export default function AgentsPage() {
   const [status, setStatus]   = useState<AgentsStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState<string | null>(null);
+  const headers = useApiHeaders();
 
-  const fetchStatus = async () => {
+  const fetchStatus = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/api/v1/trading/agents/status`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/agents/status`, { headers });
       if (!res.ok) throw new Error(`Status ${res.status}`);
       setStatus(await res.json());
       setError(null);
@@ -54,9 +55,9 @@ export default function AgentsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [headers]);
 
-  useEffect(() => { fetchStatus(); }, []);
+  useEffect(() => { fetchStatus(); }, [fetchStatus]);
 
   return (
     <div className="animate-fade-up">

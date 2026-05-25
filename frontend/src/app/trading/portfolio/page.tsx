@@ -4,9 +4,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { BarChart2, TrendingUp, TrendingDown, RefreshCw, DollarSign } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { useApiHeaders } from '@/hooks/useApiHeaders';
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
-const HEADERS = { 'Content-Type': 'application/json', 'X-User-ID': 'demo-user', 'X-Subscription-Tier': 'starter' };
 
 interface Position {
   symbol: string;
@@ -37,10 +37,11 @@ export default function PortfolioPage() {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+  const headers = useApiHeaders();
 
   const fetchPortfolio = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/api/v1/trading/portfolio`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/portfolio`, { headers });
       if (!res.ok) return;
       const data = await res.json();
       setPortfolio(data);
@@ -48,7 +49,7 @@ export default function PortfolioPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [headers]);
 
   useEffect(() => {
     fetchPortfolio();

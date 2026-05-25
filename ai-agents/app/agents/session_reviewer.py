@@ -14,7 +14,7 @@ Full implementation in Phase 2 — this is the interface + scoring logic.
 from loguru import logger
 
 from app.config import settings
-from app.services.llm_router import llm_router
+from app.services.llm_client import llm_client as llm_router
 from app.agents.contest_filter import contest_filter
 
 

@@ -17,7 +17,7 @@ Uses Claude Sonnet 4.6 for strong contradiction detection.
 from loguru import logger
 
 from app.config import settings
-from app.services.llm_router import llm_router
+from app.services.llm_client import llm_client as llm_router
 
 
 QA_SYSTEM_PROMPT = (

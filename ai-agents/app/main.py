@@ -17,7 +17,7 @@ from app.config import settings
 from app.services.risk_engine import risk_engine
 from app.services.portfolio import portfolio
 from app.services.exchange import exchange_service
-from app.services.llm_router import llm_router
+from app.services.llm_client import llm_client as llm_router
 from app.agents.contest_filter import contest_filter
 from app.agents.human_gate import human_gate
 from app.graphs.trading_pipeline import compile_trading_graph
@@ -165,6 +165,7 @@ async def lifespan(app: FastAPI):
     if _exit_monitor_task:
         _exit_monitor_task.cancel()
     await exchange_service.close()
+    await llm_router.close()
     if _pg_cm:
         try:
             await _pg_cm.__aexit__(None, None, None)

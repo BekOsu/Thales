@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { AlertTriangle, Wallet, RefreshCw } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { useApiHeaders } from '@/hooks/useApiHeaders';
 
 interface Position {
   symbol: string;
@@ -18,17 +19,17 @@ interface Portfolio {
 }
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
-const HEADERS = { 'Content-Type': 'application/json', 'X-User-ID': 'demo-user', 'X-Subscription-Tier': 'starter' };
 
 export function PortfolioPanel() {
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const headers = useApiHeaders();
 
-  const fetchPortfolio = async () => {
+  const fetchPortfolio = useCallback(async () => {
     try {
       setError(null);
-      const res = await fetch(`${API}/api/v1/trading/portfolio`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/portfolio`, { headers });
       if (!res.ok) throw new Error(`Failed to fetch portfolio: ${res.statusText}`);
       setPortfolio(await res.json());
     } catch (e) {
@@ -36,13 +37,13 @@ export function PortfolioPanel() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [headers]);
 
   useEffect(() => {
     fetchPortfolio();
     const id = setInterval(fetchPortfolio, 30_000);
     return () => clearInterval(id);
-  }, []);
+  }, [fetchPortfolio]);
 
   if (error) {
     return (

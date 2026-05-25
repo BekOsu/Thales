@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Activity, TrendingUp, RefreshCw, AlertTriangle } from 'lucide-react';
+import { useApiHeaders } from '@/hooks/useApiHeaders';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -16,7 +17,6 @@ import { PortfolioPanel } from '@/components/trading/PortfolioPanel';
 import { ArbitrageStream } from '@/components/trading/ArbitrageStream';
 
 const API = process.env.NEXT_PUBLIC_ORCHESTRATOR_URL ?? 'http://localhost:8000';
-const HEADERS = { 'Content-Type': 'application/json', 'X-User-ID': 'demo-user', 'X-Subscription-Tier': 'starter' };
 
 interface MarketData {
   symbol: string;
@@ -53,10 +53,11 @@ export default function TradingPage() {
   const [loading, setLoading]     = useState<string | null>(null);
   const [error, setError]         = useState<string | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
+  const headers = useApiHeaders();
 
   const fetchMarket = useCallback(async () => {
     try {
-      const res = await fetch(`${API}/api/v1/trading/market/${symbol}`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/market/${symbol}`, { headers });
       if (!res.ok) throw new Error(`Orchestrator ${res.status}: ${res.statusText}`);
       setMarket(await res.json());
       setLastUpdate(new Date());
@@ -64,12 +65,12 @@ export default function TradingPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to reach orchestrator at ' + API);
     }
-  }, [symbol]);
+  }, [symbol, headers]);
 
   const fetchSignal = async () => {
     setLoading('signal');
     try {
-      const res = await fetch(`${API}/api/v1/trading/signals/${symbol}`, { headers: HEADERS });
+      const res = await fetch(`${API}/api/v1/trading/signals/${symbol}`, { headers });
       if (!res.ok) throw new Error(`Orchestrator ${res.status}: ${res.statusText}`);
       setSignal(await res.json());
       setError(null);

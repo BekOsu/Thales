@@ -7,96 +7,92 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
-
-	"thales/orchestrator/internal/models"
 )
 
-// ArbitrageService handles arbitrage opportunity queries
+// ArbitrageService reads arbitrage opportunities from the Redis Stream written by arbitrage-scanner.
 type ArbitrageService struct {
 	redisClient *redis.Client
 }
 
-// NewArbitrageService creates a new arbitrage service
 func NewArbitrageService(redisURL string) *ArbitrageService {
 	opt, err := redis.ParseURL(redisURL)
 	if err != nil {
 		panic(fmt.Sprintf("Invalid Redis URL: %v", err))
 	}
-
-	client := redis.NewClient(opt)
-
-	return &ArbitrageService{
-		redisClient: client,
-	}
+	return &ArbitrageService{redisClient: redis.NewClient(opt)}
 }
 
-// GetActiveOpportunities retrieves current arbitrage opportunities
-func (as *ArbitrageService) GetActiveOpportunities(ctx context.Context, limit int) ([]*models.ArbitrageOpportunity, error) {
-	// Subscribe to Redis channel for opportunities
-	// Channel: "arbitrage:opportunities"
-
-	// For now, return mock data
-	// TODO: Implement Redis pub/sub
-
-	opportunities := []*models.ArbitrageOpportunity{
-		{
-			ID:              "arb_1",
-			Symbol:          "BTC/USDT",
-			BuyExchange:     "binance",
-			SellExchange:    "coinbase",
-			BuyPrice:        43250.50,
-			SellPrice:       43360.25,
-			SpreadPercent:   0.25,
-			ProfitAfterFees: 0.05, // 0.05% after 0.2% fees
-			DetectedAt:      time.Now().Add(-5 * time.Second),
-			ExpiresAt:       time.Now().Add(55 * time.Second),
-		},
-		{
-			ID:              "arb_2",
-			Symbol:          "ETH/USDT",
-			BuyExchange:     "kraken",
-			SellExchange:    "bybit",
-			BuyPrice:        2250.75,
-			SellPrice:       2258.90,
-			SpreadPercent:   0.36,
-			ProfitAfterFees: 0.16,
-			DetectedAt:      time.Now().Add(-10 * time.Second),
-			ExpiresAt:       time.Now().Add(50 * time.Second),
-		},
+// GetActiveOpportunities returns the most recent `limit` entries from the stream.
+// Returns raw JSON so all three opportunity types (cross-exchange, triangular, funding-rate)
+// serialize correctly without a shared struct.
+func (as *ArbitrageService) GetActiveOpportunities(ctx context.Context, limit int) ([]json.RawMessage, error) {
+	entries, err := as.redisClient.XRevRangeN(ctx, "arbitrage:stream", "+", "-", int64(limit)).Result()
+	if err != nil {
+		return nil, fmt.Errorf("failed to read stream: %w", err)
 	}
 
-	return opportunities, nil
+	results := make([]json.RawMessage, 0, len(entries))
+	for _, entry := range entries {
+		if data, ok := entry.Values["data"].(string); ok {
+			results = append(results, json.RawMessage(data))
+		}
+	}
+	return results, nil
 }
 
-// StreamOpportunities creates a real-time stream of opportunities
-func (as *ArbitrageService) StreamOpportunities(ctx context.Context) (<-chan *models.ArbitrageOpportunity, error) {
-	oppChan := make(chan *models.ArbitrageOpportunity, 10)
-
-	// Subscribe to Redis pub/sub
-	pubsub := as.redisClient.Subscribe(ctx, "arbitrage:opportunities")
+// StreamOpportunities delivers new stream entries to the caller via XREAD BLOCK.
+// Each goroutine maintains its own lastID so every SSE connection receives every event
+// (broadcast fanout). Consumer groups are intentionally NOT used here — those are for
+// exactly-once pipelines, not broadcast.
+func (as *ArbitrageService) StreamOpportunities(ctx context.Context) (<-chan json.RawMessage, error) {
+	ch := make(chan json.RawMessage, 10)
 
 	go func() {
-		defer close(oppChan)
-		defer pubsub.Close()
+		defer close(ch)
+		lastID := "$" // start from next new entry only
 
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case msg := <-pubsub.Channel():
-				var opp models.ArbitrageOpportunity
-				if err := json.Unmarshal([]byte(msg.Payload), &opp); err != nil {
-					continue
+			default:
+			}
+
+			entries, err := as.redisClient.XRead(ctx, &redis.XReadArgs{
+				Streams: []string{"arbitrage:stream", lastID},
+				Count:   10,
+				Block:   5 * time.Second,
+			}).Result()
+
+			if err == redis.Nil {
+				// block timeout with no entries — loop
+				continue
+			}
+			if err != nil {
+				if ctx.Err() != nil {
+					return
 				}
-				oppChan <- &opp
+				continue
+			}
+
+			for _, stream := range entries {
+				for _, msg := range stream.Messages {
+					lastID = msg.ID
+					if data, ok := msg.Values["data"].(string); ok {
+						select {
+						case ch <- json.RawMessage(data):
+						case <-ctx.Done():
+							return
+						}
+					}
+				}
 			}
 		}
 	}()
 
-	return oppChan, nil
+	return ch, nil
 }
 
-// Close closes the Redis connection
 func (as *ArbitrageService) Close() error {
 	return as.redisClient.Close()
 }
