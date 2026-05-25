@@ -118,6 +118,42 @@ def create_app() -> FastAPI:
         """Health check endpoint."""
         return HealthResponse(status="healthy")
 
+    @app.get("/api/v1/graduation/leaderboard", response_model=list[LeaderboardEntry])
+    async def get_leaderboard(limit: int = 20):
+        """Get leaderboard of graduated traders."""
+        try:
+            query = """
+                SELECT
+                    user_id,
+                    sharpe_ratio,
+                    total_return,
+                    total_trades,
+                    graduated_at,
+                    win_rate
+                FROM graduation_status
+                WHERE is_graduated = TRUE
+                ORDER BY sharpe_ratio DESC
+                LIMIT $1
+            """
+
+            rows = await db.fetch(query, limit)
+
+            return [
+                LeaderboardEntry(
+                    user_id=row["user_id"],
+                    sharpe_ratio=float(row["sharpe_ratio"]) if row["sharpe_ratio"] else None,
+                    total_return=float(row["total_return"]) if row["total_return"] else None,
+                    total_trades=row["total_trades"],
+                    graduated_at=row["graduated_at"],
+                    win_rate=float(row["win_rate"]) if row["win_rate"] else None,
+                )
+                for row in rows
+            ]
+
+        except Exception as e:
+            logger.error(f"Failed to fetch leaderboard: {e}")
+            raise HTTPException(status_code=500, detail="Failed to fetch leaderboard")
+
     @app.get("/api/v1/graduation/{user_id}", response_model=GraduationStatus)
     async def get_graduation_status(user_id: str):
         """Get graduation status for a user."""
@@ -219,42 +255,6 @@ def create_app() -> FastAPI:
         except Exception as e:
             logger.error(f"Failed to get badges for {user_id}: {e}")
             raise HTTPException(status_code=500, detail="Failed to fetch badges")
-
-    @app.get("/api/v1/graduation/leaderboard", response_model=list[LeaderboardEntry])
-    async def get_leaderboard(limit: int = 20):
-        """Get leaderboard of graduated traders."""
-        try:
-            query = """
-                SELECT
-                    user_id,
-                    sharpe_ratio,
-                    total_return,
-                    total_trades,
-                    graduated_at,
-                    win_rate
-                FROM graduation_status
-                WHERE is_graduated = TRUE
-                ORDER BY sharpe_ratio DESC
-                LIMIT $1
-            """
-
-            rows = await db.fetch(query, limit)
-
-            return [
-                LeaderboardEntry(
-                    user_id=row["user_id"],
-                    sharpe_ratio=float(row["sharpe_ratio"]) if row["sharpe_ratio"] else None,
-                    total_return=float(row["total_return"]) if row["total_return"] else None,
-                    total_trades=row["total_trades"],
-                    graduated_at=row["graduated_at"],
-                    win_rate=float(row["win_rate"]) if row["win_rate"] else None,
-                )
-                for row in rows
-            ]
-
-        except Exception as e:
-            logger.error(f"Failed to fetch leaderboard: {e}")
-            raise HTTPException(status_code=500, detail="Failed to fetch leaderboard")
 
     return app
 

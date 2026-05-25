@@ -398,7 +398,7 @@ func ProxyPaperTrading() gin.HandlerFunc {
 
 		path := c.Request.URL.Path
 		method := c.Request.Method
-		url := paperTradingURL + "/api/v1" + path[len("/api/v1/graduation"):]
+		url := paperTradingURL + "/api/v1/graduation" + path[len("/api/v1/trading/graduation"):]
 
 		var req *http.Request
 		var err error
