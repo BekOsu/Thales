@@ -29,12 +29,9 @@ func main() {
 		os.Getenv("CREDIT_SERVICE_URL"),
 	)
 
-	trendClient, err := service.NewTrendClient(
-		os.Getenv("TREND_ENGINE_GRPC_URL"),
+	trendClient := service.NewTrendClient(
+		os.Getenv("TREND_ENGINE_HTTP_URL"),
 	)
-	if err != nil {
-		log.Fatalf("Failed to connect to Trend Engine: %v", err)
-	}
 	defer trendClient.Close()
 
 	arbitrageService := service.NewArbitrageService(
@@ -102,9 +99,9 @@ func main() {
 		v1.GET("/market/:symbol/ohlcv", api.GetOHLCV(dbService))
 
 		// Backtesting endpoints — static route must come before param route
-		v1.POST("/backtest", api.RunBacktest(creditService))
-		v1.GET("/backtest/history", api.GetBacktestHistory())
-		v1.GET("/backtest/:id", api.GetBacktestResult())
+		v1.POST("/backtest", api.ProxyBacktest())
+		v1.GET("/backtest/history", api.ProxyBacktest())
+		v1.GET("/backtest/:id", api.ProxyBacktest())
 
 		// Current user identity (Kong-injected headers)
 		v1.GET("/me", api.GetMe())

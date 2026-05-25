@@ -57,6 +57,10 @@ def fetch_data(symbol: str, period: str = "2y", interval: str = "1h") -> Optiona
             logger.warning(f"Insufficient data for {symbol}: {len(df)} rows")
             return None
 
+        # yfinance returns MultiIndex columns like ('Close', 'BTC-USD') — flatten to plain names
+        if isinstance(df.columns, pd.MultiIndex):
+            df.columns = df.columns.get_level_values(0)
+
         logger.info(f"Fetched {len(df)} rows for {symbol}")
         return df
 

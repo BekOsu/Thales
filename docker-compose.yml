@@ -54,7 +54,7 @@ services:
       - GIN_MODE=debug
       - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - REDIS_URL=redis://redis:6379/0
-      - TREND_ENGINE_GRPC_URL=trend-engine:50051
+      - TREND_ENGINE_HTTP_URL=${TREND_ENGINE_HTTP_URL:-http://trend-engine:8001}
       - CREDIT_SERVICE_URL=${CREDIT_SERVICE_URL:-}
       - BACKTESTING_ENGINE_URL=${BACKTESTING_ENGINE_URL:-http://backtesting-engine:8082}
       - PAPER_TRADING_URL=${PAPER_TRADING_URL:-http://paper-trading:8083}
@@ -74,8 +74,8 @@ services:
     container_name: thales-trend-engine
     ports:
       - "8001:8001"
-      - "50051:50051"
     environment:
+      - SERVICE_PORT=8001
       - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - REDIS_URL=redis://redis:6379/0
     volumes:

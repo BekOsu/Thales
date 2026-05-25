@@ -28,11 +28,11 @@ RUN ls -la /app/src/grpc_server/trend_pb2*.py || echo "Warning: Proto files not 
 RUN mkdir -p /app/models /app/logs
 
 # Expose ports
-EXPOSE 50051 8085
+EXPOSE 8001
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD curl -f http://localhost:8085/metrics || exit 1
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+  CMD curl -f http://localhost:8001/health || exit 1
 
 # Run the service
 CMD ["python", "-m", "src.main"]

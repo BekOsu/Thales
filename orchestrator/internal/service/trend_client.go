@@ -2,72 +2,80 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"time"
-
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 
 	"thales/orchestrator/internal/models"
 )
 
-// TrendClient is a gRPC client for the Trend Engine
+// TrendClient is an HTTP client for the Trend Engine
 type TrendClient struct {
-	conn   *grpc.ClientConn
-	// client pb.TrendServiceClient  // TODO: Add when proto is defined
+	httpURL string
+	client  *http.Client
 }
 
-// NewTrendClient creates a new Trend Engine client
-func NewTrendClient(address string) (*TrendClient, error) {
-	// Connect to Trend Engine gRPC server
-	conn, err := grpc.Dial(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect to trend engine: %w", err)
-	}
+// trendSignalResponse represents the JSON response from the /signal endpoint
+type trendSignalResponse struct {
+	ID         string             `json:"id"`
+	Symbol     string             `json:"symbol"`
+	Signal     string             `json:"signal"`
+	Confidence float64            `json:"confidence"`
+	Model      string             `json:"model"`
+	Indicators map[string]float64 `json:"indicators"`
+	Timestamp  string             `json:"timestamp"`
+}
 
+// NewTrendClient creates a new Trend Engine HTTP client
+func NewTrendClient(address string) *TrendClient {
 	return &TrendClient{
-		conn: conn,
-		// client: pb.NewTrendServiceClient(conn),
-	}, nil
+		httpURL: address,
+		client: &http.Client{
+			Timeout: 10 * time.Second,
+		},
+	}
 }
 
-// Close closes the gRPC connection
+// Close closes the HTTP client (no-op)
 func (tc *TrendClient) Close() error {
-	return tc.conn.Close()
+	return nil
 }
 
 // GetSignal retrieves a trading signal for a symbol
 func (tc *TrendClient) GetSignal(ctx context.Context, symbol, userID string) (*models.TradingSignal, error) {
-	// TODO: Implement actual gRPC call when proto is defined
-	// For now, return mock data
+	url := tc.httpURL + "/signal/" + symbol
 
-	// ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	// defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
 
-	// req := &pb.SignalRequest{
-	// 	Symbol: symbol,
-	// 	UserID: userID,
-	// }
+	resp, err := tc.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get signal: %w", err)
+	}
+	defer resp.Body.Close()
 
-	// resp, err := tc.client.GetSignal(ctx, req)
-	// if err != nil {
-	// 	return nil, fmt.Errorf("failed to get signal: %w", err)
-	// }
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("trend engine returned status %d: %s", resp.StatusCode, string(body))
+	}
 
-	// Mock response for development
+	var trendResp trendSignalResponse
+	if err := json.NewDecoder(resp.Body).Decode(&trendResp); err != nil {
+		return nil, fmt.Errorf("failed to decode signal response: %w", err)
+	}
+
 	signal := &models.TradingSignal{
-		ID:         "sig_" + fmt.Sprint(time.Now().Unix()),
-		Symbol:     symbol,
-		Signal:     "BUY", // BUY, SELL, HOLD
-		Confidence: 0.72,
-		Model:      "xgboost_v1",
-		Indicators: map[string]float64{
-			"rsi_14":     45.3,
-			"macd":       123.45,
-			"ema_20":     43100.0,
-			"volume_24h": 1234567.89,
-		},
-		Timestamp: time.Now(),
+		ID:         trendResp.ID,
+		Symbol:     trendResp.Symbol,
+		Signal:     trendResp.Signal,
+		Confidence: trendResp.Confidence,
+		Model:      trendResp.Model,
+		Indicators: trendResp.Indicators,
+		Timestamp:  time.Now(),
 	}
 
 	return signal, nil
@@ -75,21 +83,30 @@ func (tc *TrendClient) GetSignal(ctx context.Context, symbol, userID string) (*m
 
 // GetIndicators retrieves technical indicators for a symbol
 func (tc *TrendClient) GetIndicators(ctx context.Context, symbol string) (map[string]float64, error) {
-	// TODO: Implement actual gRPC call
+	url := tc.httpURL + "/indicators/" + symbol
 
-	// Mock indicators
-	indicators := map[string]float64{
-		"sma_20":     43050.0,
-		"sma_50":     42800.0,
-		"ema_20":     43100.0,
-		"rsi_14":     45.3,
-		"macd":       123.45,
-		"macd_signal": 98.76,
-		"bb_upper":   44000.0,
-		"bb_middle":  43000.0,
-		"bb_lower":   42000.0,
-		"volume":     1234567.89,
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	return indicators, nil
+	resp, err := tc.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get indicators: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("trend engine returned status %d: %s", resp.StatusCode, string(body))
+	}
+
+	var respData struct {
+		Indicators map[string]float64 `json:"indicators"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&respData); err != nil {
+		return nil, fmt.Errorf("failed to decode indicators response: %w", err)
+	}
+
+	return respData.Indicators, nil
 }
