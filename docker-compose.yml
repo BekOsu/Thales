@@ -57,6 +57,7 @@ services:
       - TREND_ENGINE_GRPC_URL=trend-engine:50051
       - CREDIT_SERVICE_URL=${CREDIT_SERVICE_URL:-}
       - BACKTESTING_ENGINE_URL=${BACKTESTING_ENGINE_URL:-http://backtesting-engine:8082}
+      - PAPER_TRADING_URL=${PAPER_TRADING_URL:-http://paper-trading:8083}
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -219,6 +220,22 @@ services:
       timescaledb:
         condition: service_healthy
       redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  paper-trading:
+    build:
+      context: ./paper-trading
+      dockerfile: Dockerfile
+    container_name: thales-paper-trading
+    ports:
+      - "8083:8083"
+    environment:
+      - PORT=8083
+      - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
+      - EVALUATION_INTERVAL_HOURS=${EVALUATION_INTERVAL_HOURS:-6}
+    depends_on:
+      timescaledb:
         condition: service_healthy
     restart: unless-stopped
 

@@ -387,3 +387,48 @@ func GetAgentStatus() gin.HandlerFunc {
 		c.Data(resp.StatusCode, "application/json", body)
 	}
 }
+
+// ProxyPaperTrading proxies requests to the paper trading graduation service
+func ProxyPaperTrading() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		paperTradingURL := os.Getenv("PAPER_TRADING_URL")
+		if paperTradingURL == "" {
+			paperTradingURL = "http://paper-trading:8083"
+		}
+
+		path := c.Request.URL.Path
+		method := c.Request.Method
+		url := paperTradingURL + "/api/v1" + path[len("/api/v1/graduation"):]
+
+		var req *http.Request
+		var err error
+
+		if method == http.MethodPost || method == http.MethodPut {
+			req, err = http.NewRequest(method, url, c.Request.Body)
+		} else {
+			req, err = http.NewRequest(method, url, nil)
+		}
+
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to proxy request"})
+			return
+		}
+
+		req.Header = c.Request.Header
+		client := &http.Client{Timeout: 30 * time.Second}
+		resp, err := client.Do(req)
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Paper trading service unavailable: " + err.Error()})
+			return
+		}
+		defer resp.Body.Close()
+
+		body, _ := io.ReadAll(resp.Body)
+		for k, vv := range resp.Header {
+			for _, v := range vv {
+				c.Header(k, v)
+			}
+		}
+		c.Data(resp.StatusCode, "application/json", body)
+	}
+}
