@@ -98,6 +98,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - DATABASE_URL=postgresql://thales:thales@timescaledb:5432/thales?sslmode=disable
       - SERVER_PORT=8084
+      - ENABLE_FUNDING_RATE=true
     depends_on:
       timescaledb:
         condition: service_healthy
