@@ -37,6 +37,7 @@ func GetTrendSignal(trendClient *service.TrendClient, creditService *service.Cre
 		// Get signal from Trend Engine
 		signal, err := trendClient.GetSignal(c.Request.Context(), symbol, userID)
 		if err != nil {
+			fmt.Printf("ERROR GetTrendSignal %s: %v\n", symbol, err)
 			c.JSON(http.StatusInternalServerError, gin.H{
 				"error": "Failed to generate signal",
 			})
@@ -300,9 +301,18 @@ func ProxyBacktest() gin.HandlerFunc {
 			targetPath = "/backtest/" + id
 		}
 
-		// Add query string if present
-		if c.Request.URL.RawQuery != "" {
-			targetPath += "?" + c.Request.URL.RawQuery
+		// Inject user_id from auth context — backtesting-engine requires it as a query param
+		userID := c.GetString("user_id")
+		qs := c.Request.URL.RawQuery
+		if userID != "" && c.Request.Method != http.MethodPost {
+			if qs != "" {
+				qs += "&user_id=" + userID
+			} else {
+				qs = "user_id=" + userID
+			}
+		}
+		if qs != "" {
+			targetPath += "?" + qs
 		}
 
 		url := backtestingURL + targetPath

@@ -31,12 +31,21 @@ def run_backtest(request: BacktestRequest) -> dict:
 
     logger.info(f"Running {strategy_name} backtest for {symbol} ({start_date} to {end_date})")
 
-    data = yf.download(symbol, start=start_date, end=end_date, auto_adjust=True)
+    data = yf.download(symbol, start=start_date, end=end_date, auto_adjust=True, progress=False)
     if data.empty:
         raise ValueError(f"No data found for {symbol} between {start_date} and {end_date}")
 
-    close = data["Close"]
-    ohlc = data[["Open", "High", "Low", "Close"]]
+    if isinstance(data.columns, pd.MultiIndex):
+        data.columns = data.columns.get_level_values(0)
+
+    # Ensure numeric dtype — yfinance can return object columns after MultiIndex flatten
+    for col in ["Open", "High", "Low", "Close", "Volume"]:
+        if col in data.columns:
+            data[col] = pd.to_numeric(data[col], errors="coerce")
+    data = data.dropna(subset=["Close"])
+
+    close = data["Close"].astype(float)
+    ohlc = data[["Open", "High", "Low", "Close"]].astype(float)
 
     if strategy_name == "ma_crossover":
         result = _run_ma_crossover(close, initial_capital, parameters)
@@ -120,7 +129,7 @@ def _extract_metrics(portfolio: vbt.Portfolio, initial_capital: float) -> dict:
     total_return = portfolio.total_return()
     sharpe_ratio = portfolio.sharpe_ratio()
     max_drawdown = portfolio.max_drawdown()
-    win_rate = portfolio.trades.win_rate if portfolio.trades.count() > 0 else 0.0
+    win_rate = portfolio.trades.win_rate() if portfolio.trades.count() > 0 else 0.0
     total_trades = int(portfolio.trades.count())
     equity_curve = portfolio.value().tolist()
     final_value = initial_capital * (1 + total_return)
