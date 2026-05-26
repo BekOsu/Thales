@@ -19,16 +19,19 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy source code
 COPY . .
 
-# Proto files should already be generated locally before building
-# If not generated, run: python3.12 -m grpc_tools.protoc -I./proto --python_out=./src/grpc_server --grpc_python_out=./src/grpc_server ./proto/trend.proto
-# Verify proto files exist
-RUN ls -la /app/src/grpc_server/trend_pb2*.py || echo "Warning: Proto files not found"
+# Regenerate proto stubs using the installed grpcio-tools (ensures version match)
+RUN python -m grpc_tools.protoc \
+    -I/app/proto \
+    --python_out=/app/src/grpc_server \
+    --grpc_python_out=/app/src/grpc_server \
+    /app/proto/trend_engine.proto && \
+    sed -i 's/^import trend_engine_pb2/from . import trend_engine_pb2/' /app/src/grpc_server/trend_engine_pb2_grpc.py
 
 # Create directories
 RUN mkdir -p /app/models /app/logs
 
-# Expose ports
-EXPOSE 8001
+# Expose ports: gRPC on 50051, HTTP on 8001
+EXPOSE 50051 8001
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

@@ -135,7 +135,7 @@ def _run_inference(yf_symbol: str) -> dict:
     model = _models[yf_symbol]
 
     X_scaled = scaler.transform(X)
-    prob = float(model.predict_proba(X_scaled[-1:])[0][1])
+    prob = float(model.predict_proba(X_scaled[-1:])[0])
 
     if prob > 0.6:
         signal = "BUY"

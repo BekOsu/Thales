@@ -2,111 +2,95 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
 	"thales/orchestrator/internal/models"
+	pb "thales/orchestrator/proto"
 )
 
-// TrendClient is an HTTP client for the Trend Engine
+// TrendClient is a gRPC client for the Trend Engine
 type TrendClient struct {
-	httpURL string
-	client  *http.Client
+	conn   *grpc.ClientConn
+	client pb.TrendEngineServiceClient
 }
 
-// trendSignalResponse represents the JSON response from the /signal endpoint
-type trendSignalResponse struct {
-	ID         string             `json:"id"`
-	Symbol     string             `json:"symbol"`
-	Signal     string             `json:"signal"`
-	Confidence float64            `json:"confidence"`
-	Model      string             `json:"model"`
-	Indicators map[string]float64 `json:"indicators"`
-	Timestamp  string             `json:"timestamp"`
-}
-
-// NewTrendClient creates a new Trend Engine HTTP client
-func NewTrendClient(address string) *TrendClient {
+// NewTrendClient creates a new Trend Engine gRPC client
+func NewTrendClient(address string) (*TrendClient, error) {
+	if address == "" {
+		address = "trend-engine:50051"
+	}
+	conn, err := grpc.Dial(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to trend engine: %w", err)
+	}
 	return &TrendClient{
-		httpURL: address,
-		client: &http.Client{
-			Timeout: 10 * time.Second,
-		},
-	}
+		conn:   conn,
+		client: pb.NewTrendEngineServiceClient(conn),
+	}, nil
 }
 
-// Close closes the HTTP client (no-op)
+// Close closes the gRPC connection
 func (tc *TrendClient) Close() error {
-	return nil
+	return tc.conn.Close()
 }
 
-// GetSignal retrieves a trading signal for a symbol
+// GetSignal retrieves a trading signal for a symbol via gRPC
 func (tc *TrendClient) GetSignal(ctx context.Context, symbol, userID string) (*models.TradingSignal, error) {
-	url := tc.httpURL + "/signal/" + symbol
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req := &pb.SignalRequest{
+		Symbol:    symbol,
+		Exchange:  "binance",
+		Timeframe: "1h",
+		UserId:    userID,
+	}
+
+	resp, err := tc.client.GetSignal(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("gRPC GetSignal failed: %w", err)
 	}
 
-	resp, err := tc.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get signal: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("trend engine returned status %d: %s", resp.StatusCode, string(body))
+	// Convert indicators map (already map[string]float64)
+	indicators := make(map[string]float64)
+	for k, v := range resp.Indicators {
+		indicators[k] = v
 	}
 
-	var trendResp trendSignalResponse
-	if err := json.NewDecoder(resp.Body).Decode(&trendResp); err != nil {
-		return nil, fmt.Errorf("failed to decode signal response: %w", err)
-	}
-
-	signal := &models.TradingSignal{
-		ID:         trendResp.ID,
-		Symbol:     trendResp.Symbol,
-		Signal:     trendResp.Signal,
-		Confidence: trendResp.Confidence,
-		Model:      trendResp.Model,
-		Indicators: trendResp.Indicators,
-		Timestamp:  time.Now(),
-	}
-
-	return signal, nil
+	return &models.TradingSignal{
+		ID:         resp.SignalId,
+		Symbol:     resp.Symbol,
+		Signal:     resp.Signal,
+		Confidence: resp.Confidence,
+		Model:      resp.Model,
+		Indicators: indicators,
+		Timestamp:  time.Unix(resp.Timestamp, 0),
+	}, nil
 }
 
-// GetIndicators retrieves technical indicators for a symbol
+// GetIndicators retrieves technical indicators for a symbol via gRPC
 func (tc *TrendClient) GetIndicators(ctx context.Context, symbol string) (map[string]float64, error) {
-	url := tc.httpURL + "/indicators/" + symbol
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req := &pb.IndicatorsRequest{
+		Symbol:    symbol,
+		Exchange:  "binance",
+		Timeframe: "1h",
+	}
+
+	resp, err := tc.client.GetIndicators(ctx, req)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("gRPC GetIndicators failed: %w", err)
 	}
 
-	resp, err := tc.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get indicators: %w", err)
+	result := make(map[string]float64)
+	for k, v := range resp.Indicators {
+		result[k] = v
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("trend engine returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	var respData struct {
-		Indicators map[string]float64 `json:"indicators"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&respData); err != nil {
-		return nil, fmt.Errorf("failed to decode indicators response: %w", err)
-	}
-
-	return respData.Indicators, nil
+	return result, nil
 }

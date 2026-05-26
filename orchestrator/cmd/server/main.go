@@ -29,9 +29,10 @@ func main() {
 		os.Getenv("CREDIT_SERVICE_URL"),
 	)
 
-	trendClient := service.NewTrendClient(
-		os.Getenv("TREND_ENGINE_HTTP_URL"),
-	)
+	trendClient, err := service.NewTrendClient(os.Getenv("TREND_ENGINE_GRPC_URL"))
+	if err != nil {
+		log.Fatalf("Failed to connect to Trend Engine: %v", err)
+	}
 	defer trendClient.Close()
 
 	arbitrageService := service.NewArbitrageService(

@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package trend_engine;
+
+option go_package = "./proto";
+
+// Trading signal prediction request
+message SignalRequest {
+  string symbol = 1;      // e.g., "BTC-USDT"
+  string exchange = 2;    // e.g., "binance"
+  string timeframe = 3;   // e.g., "1h", "1d"
+  string user_id = 4;     // User requesting prediction
+}
+
+// Trading signal response
+message SignalResponse {
+  string signal_id = 1;           // Unique signal ID
+  string symbol = 2;
+  string signal = 3;              // BUY, SELL, or HOLD
+  double confidence = 4;          // 0.0 to 1.0
+  double predicted_price = 5;     // Predicted price
+  double current_price = 6;       // Current price
+  double price_change_percent = 7; // Expected price change %
+  string model = 8;               // Model used (ensemble, lstm, etc.)
+  int64 timestamp = 9;            // Unix timestamp
+  map<string, double> indicators = 10; // Technical indicators (RSI, MACD, etc.)
+}
+
+// Technical indicators request
+message IndicatorsRequest {
+  string symbol = 1;
+  string exchange = 2;
+  string timeframe = 3;
+}
+
+// Technical indicators response
+message IndicatorsResponse {
+  string symbol = 1;
+  map<string, double> indicators = 2; // RSI, MACD, SMA_20, etc.
+  int64 timestamp = 3;
+}
+
+// Batch prediction request
+message BatchPredictRequest {
+  repeated string symbols = 1;   // List of symbols
+  string exchange = 2;
+  string timeframe = 3;
+  string user_id = 4;
+}
+
+// Batch prediction response
+message BatchPredictResponse {
+  repeated SignalResponse predictions = 1;
+  int64 timestamp = 2;
+  int32 total_count = 3;
+}
+
+// Health check request
+message HealthRequest {}
+
+// Health check response
+message HealthResponse {
+  bool healthy = 1;
+  string service_name = 2;
+  string version = 3;
+  int64 timestamp = 4;
+  map<string, string> metadata = 5;
+}
+
+// Model info request
+message ModelInfoRequest {
+  string symbol = 1;
+}
+
+// Model info response
+message ModelInfoResponse {
+  string symbol = 1;
+  repeated string available_models = 2;  // lstm, xgboost, lightgbm, ensemble
+  map<string, double> model_weights = 3; // Weights for ensemble
+  int64 last_trained = 4;                // Unix timestamp
+}
+
+// Trend Engine Service
+service TrendEngineService {
+  // Get trading signal for a symbol
+  rpc GetSignal(SignalRequest) returns (SignalResponse);
+  
+  // Get technical indicators
+  rpc GetIndicators(IndicatorsRequest) returns (IndicatorsResponse);
+  
+  // Batch prediction for multiple symbols
+  rpc BatchPredict(BatchPredictRequest) returns (BatchPredictResponse);
+  
+  // Health check
+  rpc Health(HealthRequest) returns (HealthResponse);
+  
+  // Get model information
+  rpc GetModelInfo(ModelInfoRequest) returns (ModelInfoResponse);
+}
