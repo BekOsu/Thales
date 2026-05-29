@@ -1,0 +1,60 @@
+project: thales
+
+# hermes.yaml — routing manifest for Thales trading platform
+#
+# Tools:    registered in Hermes on startup, callable from /v1/agents/invoke
+# Agents:   routing stubs — build in Dify's visual editor, paste dify_app_key here
+#
+# Startup: call hermes_loader.register_from_yaml() in your service's lifespan.
+# Invoke:  POST /v1/agents/invoke/{name}  {"message": "...", "conversation_id": ""}
+
+tools:
+  - name: market_data.get_price
+    description: Get current spot price for a trading symbol
+    url: http://market-data:8003/api/v1/prices/{symbol}
+    method: GET
+    parameters:
+      type: object
+      properties:
+        symbol:
+          type: string
+          description: Trading pair, e.g. BTCUSDT
+      required: [symbol]
+
+  - name: trend_engine.predict
+    description: Get ML trend signal (bullish/bearish/neutral) and confidence for a symbol
+    url: http://trend-engine:8001/predict
+    method: POST
+    parameters:
+      type: object
+      properties:
+        symbol: { type: string }
+        interval: { type: string, default: "1h" }
+      required: [symbol]
+
+  - name: execution_engine.place_order
+    description: Place a paper trade order (sandbox only)
+    url: http://execution-engine:8090/orders
+    method: POST
+    parameters:
+      type: object
+      properties:
+        symbol: { type: string }
+        side: { type: string, enum: [buy, sell] }
+        quantity: { type: number }
+        order_type: { type: string, enum: [market, limit], default: market }
+      required: [symbol, side, quantity]
+
+agents:
+  # Shannon: signal analyst (simple chatbot in Dify)
+  # Build: Dify → New App → Chatbot → set model to hermes/agents → write system prompt
+  # Then: copy API key from Dify app settings into dify_app_key below
+  - name: shannon
+    dify_mode: chat
+    dify_app_key: app-KOVYWnGX7j52jtg2VdNJsvyk
+
+  # Gauss: lead quant with HITL approval (workflow in Dify)
+  # Build nodes in Dify's visual editor → publish → key below is pre-wired
+  - name: gauss
+    dify_mode: workflow
+    dify_app_key: app-PFsT8wNSMTFmza2zbDsnjbZK
