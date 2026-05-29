@@ -56,6 +56,16 @@ func main() {
 		defer dbService.Close()
 	}
 
+	// Sync Hermes YAML
+	if err := service.SyncHermesYAML(
+		context.Background(),
+		os.Getenv("HERMES_YAML"),
+		os.Getenv("HERMES_URL"),
+		os.Getenv("HERMES_API_KEY"),
+	); err != nil {
+		log.Printf("Warning: Hermes sync failed: %v", err)
+	}
+
 	// Initialize Gin router
 	router := gin.Default()
 

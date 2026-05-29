@@ -59,6 +59,11 @@ services:
       - CREDIT_SERVICE_URL=${CREDIT_SERVICE_URL:-}
       - BACKTESTING_ENGINE_URL=${BACKTESTING_ENGINE_URL:-http://backtesting-engine:8082}
       - PAPER_TRADING_URL=${PAPER_TRADING_URL:-http://paper-trading:8083}
+      - HERMES_URL=${HERMES_URL:-http://hermes:8200}
+      - HERMES_API_KEY=${HERMES_API_KEY:-sk-hermes-thales}
+      - HERMES_YAML=/app/hermes.yaml
+    volumes:
+      - ./hermes.yaml:/app/hermes.yaml:ro
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -67,6 +72,9 @@ services:
       trend-engine:
         condition: service_started
     restart: unless-stopped
+    networks:
+      - default
+      - hermes-network
 
   trend-engine:
     build:
@@ -267,3 +275,5 @@ volumes:
 networks:
   default:
     name: thales-network
+  hermes-network:
+    external: true

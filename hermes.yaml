@@ -11,8 +11,11 @@ project: thales
 tools:
   - name: market_data.get_price
     description: Get current spot price for a trading symbol
-    url: http://market-data:8003/api/v1/prices/{symbol}
+    url: http://orchestrator:8000/api/v1/trading/market/{symbol}
     method: GET
+    headers:
+      X-User-ID: hermes-agent
+      X-Subscription-Tier: starter
     parameters:
       type: object
       properties:
